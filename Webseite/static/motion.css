@@ -1,0 +1,102 @@
+/* Micro-interactions. Everything here is decorative and switched off by
+   "Bewegungen reduzieren" (data-reduced-motion) or the system setting. */
+:root{--mk-ease:cubic-bezier(.22,1,.36,1);--mk-spring:cubic-bezier(.34,1.56,.64,1)}
+
+/* Start-up error screen (also visible without motion) */
+.boot-error{position:fixed;inset:0;display:grid;place-items:center;padding:max(20px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));background:var(--bg);z-index:200}
+.boot-error-card{width:min(460px,100%);background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:30px 26px;box-shadow:0 20px 60px #0003}
+.boot-error-card h1{font-size:clamp(24px,6vw,32px)}.boot-error-card p{overflow-wrap:anywhere}.boot-error-card .brand-mark{margin-bottom:18px}
+
+/* Ripple + pull-to-refresh + swipe hint elements */
+.mk-ripple{position:absolute;border-radius:50%;pointer-events:none;background:currentColor;opacity:.18;transform:scale(0);animation:mk-ripple .55s var(--mk-ease) forwards}
+.mk-ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);z-index:120;width:40px;height:40px;margin-left:-20px;border-radius:50%;display:grid;place-items:center;background:var(--surface);color:var(--text);border:1px solid var(--line);box-shadow:0 6px 20px #0003;font-size:19px;opacity:0;transform:translateY(-60px);pointer-events:none}
+.mk-ptr.ready{color:var(--accent);border-color:var(--accent)}
+.mk-ptr.loading span{animation:mk-spin .8s linear infinite}
+.mk-ptr span{display:inline-block}
+
+@media (prefers-reduced-motion:no-preference){
+ html:not([data-reduced-motion="true"]){
+  /* Page entrance: panels rise in one after another */
+  & .mk-enter{animation:mk-rise .5s var(--mk-ease) both;animation-delay:calc(var(--mk-i,0) * 45ms)}
+  & .mk-title-in{animation:mk-fade-up .45s var(--mk-ease) both}
+  & #content .bar>span{animation:mk-grow 1s var(--mk-ease) both;animation-delay:calc(var(--mk-i,0) * 60ms + .15s);transform-origin:left}
+
+  /* Buttons: press, hover, busy */
+  & button,& .button-row a{position:relative;overflow:hidden;transition:background .18s,color .18s,border-color .18s,box-shadow .2s,transform .18s var(--mk-spring)}
+  & button:not(:disabled):active{transform:scale(.96)}
+  & button.primary:not(:disabled):hover{box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 30%,transparent)}
+  & button.is-busy{color:transparent!important}
+  & button.is-busy::after{content:"";position:absolute;inset:50% auto auto 50%;width:16px;height:16px;margin:-8px;border-radius:50%;border:2px solid var(--text);border-right-color:transparent;animation:mk-spin .7s linear infinite}
+  & button.primary.is-busy::after{border-color:var(--surface);border-right-color:transparent}
+  & #refresh.spinning{pointer-events:none}
+  & #refresh.spinning .mk-refresh-icon{animation:mk-spin .8s linear infinite}
+  & .mk-refresh-icon{display:inline-block}
+
+  /* Navigation */
+  & .nav-link{transition:background .2s,color .2s,transform .25s var(--mk-ease),box-shadow .2s}
+  & .nav-link .icon{transition:transform .3s var(--mk-spring)}
+  & .nav-link:hover .icon{transform:scale(1.15) rotate(-6deg)}
+  & .nav-link.active{animation:mk-pop .35s var(--mk-spring)}
+  & body.mobile-nav-open .sidebar .nav-link{animation:mk-slide-in .4s var(--mk-ease) both;animation-delay:calc(var(--mk-i,0) * 25ms + 60ms)}
+  & .sidebar{transition:transform .38s var(--mk-ease)!important}
+  & .mobile-backdrop{transition:opacity .3s}
+  & .mobile-tab{transition:color .2s,transform .2s var(--mk-spring)}
+  & .mobile-tab:active{transform:scale(.9)}
+  & .mobile-tab.active .mobile-tab-icon{animation:mk-pop .4s var(--mk-spring)}
+
+  /* Cards and panels */
+  & .feature-card,& .metric,& .bot-card,& .source-card,& .command-card,& .marketplace-card,& .design-card-preview{transition:transform .3s var(--mk-ease),box-shadow .3s,border-color .2s}
+  & .bot-switch button{transition:background .25s var(--mk-ease),color .25s,box-shadow .25s,transform .2s var(--mk-spring)}
+  & .bot-switch button.selected{animation:mk-pop .35s var(--mk-spring)}
+  & .bot-switch button.selected .bot-dot{animation:mk-pulse 2.4s ease-in-out infinite}
+  & .badge:not(.offline){animation:mk-glow 2.8s ease-in-out infinite}
+  & .metric.mk-enter>small{animation:mk-fade-up .5s var(--mk-ease) .25s both}
+
+  /* Form controls */
+  & input,& select,& textarea{transition:border-color .2s,box-shadow .25s,background .2s}
+  & input:focus,& select:focus,& textarea:focus{box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 18%,transparent)}
+  & input[type=checkbox]:checked,& input[type=radio]:checked{animation:mk-check .3s var(--mk-spring)}
+  & input[type=range]::-webkit-slider-thumb{transition:transform .2s var(--mk-spring)}
+  & input[type=range]:active::-webkit-slider-thumb{transform:scale(1.25)}
+  & details>summary{transition:color .2s}
+  & details[open]>*:not(summary){animation:mk-fade-up .3s var(--mk-ease) both}
+  & .mk-copied{animation:mk-pop .35s var(--mk-spring);color:var(--good)!important}
+
+  /* Feedback surfaces */
+  & #toast:not([hidden]){animation:mk-toast-in .4s var(--mk-spring) both}
+  & #toast.mk-out{animation:mk-toast-out .25s ease-in both}
+  & #toast.error:not([hidden]){animation:mk-toast-in .4s var(--mk-spring) both,mk-shake .4s .35s}
+  & dialog[open]{animation:mk-dialog .32s var(--mk-spring)}
+  & dialog[open]::backdrop{animation:mk-fade .3s ease both}
+  & .login-card{animation:mk-rise .6s var(--mk-ease) both}
+  & #login-error.mk-shake{animation:mk-shake .4s}
+  & .boot-error-card{animation:mk-rise .5s var(--mk-ease) both}
+  & .mk-ptr{transition:opacity .2s,transform .2s var(--mk-ease)}
+  & .mk-ptr.ready span{transform:rotate(180deg);transition:transform .25s var(--mk-spring)}
+  & .page-heading .eyebrow{animation:mk-fade-up .4s var(--mk-ease) both}
+ }
+ @media (hover:hover){
+  html:not([data-reduced-motion="true"]){
+   & .feature-card:hover,& .bot-card:hover,& .metric:hover,& .marketplace-card:hover{transform:translateY(-3px);box-shadow:0 10px 28px #0000001f}
+   & .nav-link:not(.active):hover{transform:translateX(3px)}
+   & button:not(:disabled):hover{transform:translateY(-1px)}
+   & button:not(:disabled):active{transform:scale(.96)}
+  }
+ }
+}
+
+@keyframes mk-rise{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes mk-fade-up{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes mk-fade{from{opacity:0}to{opacity:1}}
+@keyframes mk-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes mk-spin{to{transform:rotate(360deg)}}
+@keyframes mk-pop{0%{transform:scale(.94)}60%{transform:scale(1.03)}100%{transform:scale(1)}}
+@keyframes mk-check{0%{transform:scale(.6)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+@keyframes mk-pulse{0%,100%{box-shadow:0 0 0 0 currentColor}50%{box-shadow:0 0 0 4px transparent}}
+@keyframes mk-glow{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--good) 0%,transparent)}50%{box-shadow:0 0 0 3px color-mix(in srgb,var(--good) 18%,transparent)}}
+@keyframes mk-slide-in{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+@keyframes mk-ripple{to{transform:scale(2.6);opacity:0}}
+@keyframes mk-toast-in{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes mk-toast-out{to{opacity:0;transform:translateY(14px) scale(.97)}}
+@keyframes mk-dialog{from{opacity:0;transform:translateY(10px) scale(.95)}to{opacity:1;transform:none}}
+@keyframes mk-shake{0%,100%{transform:none}20%{transform:translateX(-6px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}

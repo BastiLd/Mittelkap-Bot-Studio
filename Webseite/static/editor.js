@@ -79,7 +79,7 @@
   const status=$('#editor-card-status');status.textContent='Bildkarte wird gerendert …';
   try{
    const response=await fetch('/api/card-preview',{method:'POST',credentials:'same-origin',signal:request.signal,headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({kind:selected,name:sampleValues().name,server:sampleValues().server,style:t.image_style})});
-   if(!response.ok){const body=await response.json();throw Error(body.error||'Die Bildkarte konnte nicht gerendert werden.');}
+   if(!response.ok){const body=await response.json().catch(()=>({}));throw Error(body.error||'Die Bildkarte konnte nicht gerendert werden.');}
    const blob=await response.blob();if(!blob.type.startsWith('image/'))throw Error('Die Bildvorschau hat ein unerwartetes Format.');
    if(request.signal.aborted||generation!==renderGeneration||!$('#editor-real-card'))return;
    if(previewObjectUrl)URL.revokeObjectURL(previewObjectUrl);previewObjectUrl=URL.createObjectURL(blob);

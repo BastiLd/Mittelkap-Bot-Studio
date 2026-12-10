@@ -21,11 +21,20 @@ const channelHelp = {welcome:'Jarvis begrüßt neue Mitglieder.',farewell:'Ultro
 let csrf='', configured=false, currentUser=null, permissionCatalog=[], data={bots:[]}, bot='jarvis', guildId='', page='overview', sourcesDraft=[], templateKey='welcome', toastTimer;
 
 async function api(path, options={}) {
- const res=await fetch(path,{credentials:'same-origin',...options,headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,...options.headers}});
- const value=await res.json();
- if(!res.ok){if(res.status===401 && path!='/api/login'){showLogin(true);}throw Error(value.error || 'Die Anfrage konnte nicht abgeschlossen werden.');}
+ let res;
+ try{res=await fetch(path,{credentials:'same-origin',...options,headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,...options.headers}});}
+ catch(e){throw Error(navigator.onLine===false?'Keine Internetverbindung. Bitte Verbindung prüfen und erneut versuchen.':'Server nicht erreichbar. Läuft das Bot-Studio und ist die Verbindung (z. B. Tailscale) aktiv?');}
+ const raw=await res.text();let value={};
+ if(raw){try{value=JSON.parse(raw);}catch(e){value={error:null};}}
+ if(!res.ok){
+  if(res.status===401 && path!='/api/login'){showLogin(true);}
+  const gateway={502:'Backend antwortet nicht (502).',503:'Backend vorübergehend nicht verfügbar (503).',504:'Backend hat zu lange gebraucht (504).'}[res.status];
+  throw Error(value.error || (gateway?gateway+' Läuft Jarvis mit dem Website-Backend (Port 8765)?':`Die Anfrage konnte nicht abgeschlossen werden (${res.status}).`));
+ }
+ if(!raw||value.error===null)throw Error('Leere oder ungültige Antwort vom Server. Das Backend ist vermutlich nicht erreichbar oder ein Proxy leitet falsch weiter.');
  return value;
 }
+function requestKey(){if(window.crypto?.randomUUID)return crypto.randomUUID();const bytes=new Uint8Array(16);(window.crypto||{getRandomValues:a=>a.map(()=>Math.random()*256|0)}).getRandomValues(bytes);return [...bytes].map(b=>b.toString(16).padStart(2,'0')).join('');}
 const post=(path,value)=>api(path,{method:'POST',body:JSON.stringify(value)});
 function toast(text,error=false){clearTimeout(toastTimer);const el=$('#toast');el.textContent=text;el.classList.toggle('error',error);el.hidden=false;toastTimer=setTimeout(()=>el.hidden=true,error?14000:8000);}
 function currentBot(){return data.bots.find(x=>x.bot===bot);}
@@ -47,7 +56,7 @@ async function action(kind,payload,button){
  if(!guild())throw Error('Bitte zuerst einen verbundenen Server auswählen.');
  buttonBusy(button,true);
  try{
-  const queued=await post('/api/actions',{bot,guild:guild().id,kind,payload,request_key:crypto.randomUUID()});
+  const queued=await post('/api/actions',{bot,guild:guild().id,kind,payload,request_key:requestKey()});
   toast(kind==='scan'?'Rückscan läuft. Bei „alle“ kann das länger dauern.':'Änderung wird vom Bot verarbeitet …');
   for(let i=0;i<120;i++){
    await new Promise(r=>setTimeout(r,1000));
@@ -124,7 +133,7 @@ function moderation(){
  const setPerson=()=>{const id=f.elements.target.value.trim()||f.elements.person.value;$('#moderation-identity').innerHTML=id?identity(candidates.find(m=>String(m.id)===id)?.name,id):'';};
  const update=()=>{const k=f.elements.command.value;$('#moderation-duration').hidden=k!=='timeout';$('#moderation-invite').hidden=!['unban','reinvite'].includes(k);f.elements.notify.checked=k==='reinvite';f.elements.notify.disabled=k==='reinvite'||!can('moderate.reinvite');f.elements.invite_channel.required=k==='reinvite'||(k==='unban'&&f.elements.notify.checked);$('#moderation-explanation').textContent={kick:'Die Person verlässt den Server. Jarvis kann später wieder einladen.',unban:'Der Bann wird aufgehoben. Optional sendet Jarvis danach eine persönliche Einladung.',untimeout:'Eine bestehende zeitliche Stummschaltung wird sofort aufgehoben.',reinvite:'Jarvis erstellt eine Einladung und versucht, sie dieser Person als Direktnachricht zu senden.'}[k]||'';};
  f.elements.command.onchange=update;f.elements.notify.onchange=()=>{f.elements.invite_channel.required=f.elements.notify.checked;};f.elements.person.onchange=()=>{f.elements.target.value='';setPerson();};f.elements.target.oninput=setPerson;
- $('#moderation-search').oninput=e=>{const q=e.target.value.toLocaleLowerCase('de');[...f.elements.person.options].forEach(o=>{o.hidden=!!o.value&&!o.textContent.toLocaleLowerCase('de').includes(q);});};update();
+ const allPeople=[...f.elements.person.options].map(o=>o.cloneNode(true));$('#moderation-search').oninput=e=>{const q=e.target.value.toLocaleLowerCase('de'),sel=f.elements.person.value;f.elements.person.replaceChildren(...allPeople.filter(o=>!o.value||o.textContent.toLocaleLowerCase('de').includes(q)).map(o=>{const c=o.cloneNode(true);c.selected=c.value===sel;return c;}));};update();
  bindForm('#moderation-form',async(form,b)=>{const command=form.elements.command.value,target=form.elements.target.value.trim()||form.elements.person.value,reason=form.elements.reason.value.trim(),duration=form.elements.duration.value,notify=['unban','reinvite'].includes(command)&&form.elements.notify.checked,invite_channel=form.elements.invite_channel.value;
   if(!/^\d{15,22}$/.test(target))throw Error('Bitte eine Person auswählen oder ihre vollständige Discord-ID eingeben.');
   if(target==='965593518745731152'&&['ban','kick','timeout'].includes(command))throw Error('Basti ist dauerhaft geschützt.');
@@ -133,4 +142,5 @@ function moderation(){
   const result=await action('moderation',{command,target,reason,duration,notify,invite_channel,confirm:true},b);const resultPanel=$('#moderation-result');if(!resultPanel)return;resultPanel.innerHTML=`<h3>${esc(result.title||'Ergebnis')}</h3><p>${esc(result.text||'Auftrag abgeschlossen.')}</p>${result.notification_status?`<p>Einladung: ${esc(({sent:'Zugestellt',failed:'Nicht zugestellt',blocked:'Direktnachrichten blockiert',not_requested:'Nicht angefordert',pending:'In Bearbeitung'})[result.notification_status]||result.notification_status)}</p>`:''}`;
  });
 }
-window.addEventListener('DOMContentLoaded',async()=>{try{const auth=await api('/api/auth');configured=auth.configured;csrf=auth.csrf||'';currentUser=auth.user||null;permissionCatalog=auth.permission_catalog||[];applyPreferences();$('#setup-key-label').hidden=auth.configured||!auth.setup_key_required;$('#setup-key').required=!auth.configured&&auth.setup_key_required;if(!auth.authenticated)showLogin(auth.configured);else{$('#app').hidden=false;await refresh();}}catch(e){toast('Dashboard nicht erreichbar: '+e.message,true);}});
+window.addEventListener('DOMContentLoaded',async()=>{try{const auth=await api('/api/auth');configured=auth.configured;csrf=auth.csrf||'';currentUser=auth.user||null;permissionCatalog=auth.permission_catalog||[];applyPreferences();$('#setup-key-label').hidden=auth.configured||!auth.setup_key_required;$('#setup-key').required=!auth.configured&&auth.setup_key_required;if(!auth.authenticated)showLogin(auth.configured);else{$('#app').hidden=false;await refresh();}}catch(e){bootFailed(e);}});
+function bootFailed(e){let box=$('#boot-error');if(!box){box=document.createElement('section');box.id='boot-error';box.className='boot-error';box.setAttribute('role','alert');document.body.append(box);}box.innerHTML=`<div class="boot-error-card"><div class="brand-mark large"><img src="/static/mark.svg" alt=""></div><div class="eyebrow">VERBINDUNG</div><h1>Bot-Studio nicht erreichbar.</h1><p>${esc(e.message)}</p><button class="primary" type="button" id="boot-retry">↻ Erneut versuchen</button></div>`;$('#boot-retry').onclick=()=>location.reload();}

@@ -283,6 +283,12 @@ async def index(request):
     return web.FileResponse(ROOT / "static" / "index.html")
 
 
+async def service_worker(request):
+    # Served from the root so the home-screen app may control the whole site.
+    response = web.FileResponse(ROOT / "static" / "sw.js", headers={"Content-Type": "text/javascript; charset=utf-8", "Service-Worker-Allowed": "/"})
+    return response
+
+
 async def close(app):
     app["bus"].close()
 
@@ -334,6 +340,7 @@ def create_app(path=None, port=8765, public_url=None, setup_key=None, additional
         app['origins'].add(f'{extra.scheme}://{extra.netloc}')
     app['setup_key'] = setup_key if setup_key is not None else os.environ.get('DASHBOARD_SETUP_KEY','')
     app.router.add_get("/", index)
+    app.router.add_get("/sw.js", service_worker)
     app.router.add_get("/api/auth", auth_info)
     app.router.add_post("/api/setup", setup)
     app.router.add_post("/api/login", login)
