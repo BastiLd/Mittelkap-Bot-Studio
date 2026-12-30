@@ -41,7 +41,23 @@
  function standZeigen(){
   const el=$('#editor-draft-status');if(!el||!active)return;
   el.textContent=active.dirty?'Noch nicht gespeichert':'';el.classList.toggle('offen',!!active.dirty);
-  $('#editor-speichern').disabled=!active.dirty||!allowed('edit.embeds');$('#editor-revert').hidden=!active.dirty;
+  $('#editor-speichern').disabled=!active.dirty||!allowed('edit.embeds');sperren();$('#editor-revert').hidden=!active.dirty;
+ }
+ /* Zu welchem Recht gehört welcher Teil einer Nachricht? Wer Nachrichten abschicken darf, kann hier alles ausprobieren,
+    aber nur speichern, wofür er das Recht hat. Alle anderen sehen den Rest grau. */
+ const TEIL={title:'texte',description:'texte',author:'texte',footer:'texte',fields:'texte',section_divider:'texte',color:'farbe',image_url:'karten',thumbnail_url:'karten',use_default_banner:'karten',image_style:'karten'},TEILWORT={texte:'Texte',farbe:'Farbe',karten:'Bilder und Karten'};
+ const darfTeil=k=>allowed('edit.embeds.'+TEIL[k]),darfAlles=()=>Object.keys(TEILWORT).every(k=>allowed('edit.embeds.'+k));
+ function sperren(){
+  if(darfAlles()||allowed('send.messages'))return;const f=$('#embed-editor-v3');if(!f)return;
+  const nicht=':not(.studio-info,.editor-weiter)';
+  for(const [felder,recht] of [[`#teil-text :is(input,textarea,button${nicht})`,'texte'],[`#teil-aussehen .farb-zeile :is(input,button${nicht})`,'farbe'],[`#teil-aussehen :is(input,select,textarea,button${nicht}):not(.farb-zeile *),#teil-bilder input`,'karten']])if(!allowed('edit.embeds.'+recht))for(const el of $$(felder,f)){el.disabled=true;el.closest('.feld,.schalter-zeile')?.classList.add('nur-lesen');}
+  if(!$('.read-note',f))f.insertAdjacentHTML('afterbegin',nurLesenSatz('Was grau ist, darfst du nur ansehen. Basti kann es dir freigeben.'));
+  for(const id of ['editor-original','editor-json-apply'])$('#'+id).disabled=true;
+ }
+ function teilGleich(k,neu,alt){
+  if(k==='fields'){const l=x=>JSON.stringify((x||[]).map(e=>[e.name,e.value,!!e.inline]));return l(neu)===l(alt);}
+  if(k==='image_style'){const l=x=>JSON.stringify(Object.entries(imageStyle(x)).map(([n,v])=>[n,String(v).toLowerCase()]).sort());return l(neu)===l(alt);}
+  return k==='section_divider'?neu===(alt!==false):k==='use_default_banner'?neu===!!alt:k==='color'?String(neu).toLowerCase()===String(color(alt)).toLowerCase():(neu||'')===(alt||'').trim();
  }
  function fieldRow(field,index){return `<article class="editor-field" data-editor-field><div class="editor-field-head"><strong>Kästchen ${index+1}</strong><button class="icon-button" type="button" data-field-up aria-label="Nach oben schieben" title="Nach oben" ${index===0?'disabled':''}>${svgIcon('<path d="M12 19V5m-6 6 6-6 6 6"/>')}</button><button class="icon-button" type="button" data-field-remove aria-label="Kästchen entfernen" title="Entfernen">${svgIcon('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>')}</button></div>${feld({name:'field_name',label:'Überschrift',wert:field.name||'',platzhalter:'z. B. Nächster Stream',attr:'maxlength="256"'})}${feld({name:'field_value',label:'Text',typ:'textarea',wert:field.value||'',platzhalter:'z. B. Freitag um 19 Uhr',attr:'maxlength="1024" rows="2"'})}${schalter({name:'field_inline',label:'Neben andere Kästchen stellen',an:!!field.inline})}</article>`;}
  function collect(){const f=$('#embed-editor-v3');if(!f)return active?.template;const t={};for(const name of ['author','title','description','color','footer','image_url','thumbnail_url'])t[name]=f.elements[name].value;t.image_url=t.image_url.trim();t.thumbnail_url=t.thumbnail_url.trim();t.use_default_banner=f.elements.use_default_banner.checked;t.section_divider=f.elements.section_divider.checked;t.fields=$$('[data-editor-field]',f).map(el=>({name:$('[name=field_name]',el).value,value:$('[name=field_value]',el).value,inline:$('[name=field_inline]',el).checked}));t.image_style=imageStyle(Object.fromEntries(['preset','design_id','background','accent','radius','depth','font','heading','subtitle','shadow_x','shadow_y','shadow_blur','shadow_color','shadow_opacity'].map(key=>[key,f.elements['card_'+key].value])));return t;}
@@ -153,7 +169,9 @@
  const LINKS=['youtube','twitch','tiktok','instagram','twitter','facebook','discord','playstation','xbox','nintendo','linktree'];
  const NUR={jarvis:['welcome','birthday','congratulate','rank','message_edit','message_delete','notify_youtube','notify_youtube_live','notify_twitch','notify_tiktok','link','quelle','rollen','unban','untimeout','reinvite',...LINKS],ultron:['farewell','ban','timeout','kick']};
  const SORTEN=[['Für deine Leute',['welcome','farewell','birthday','congratulate','rank']],['Neue Videos und Streams',['notify_youtube','notify_youtube_live','notify_twitch','notify_tiktok']],['Protokoll',['logs','message_edit','message_delete','moderation']],['Deine Links',LINKS]];
- const NAMEN={congratulate:'Persönlicher Glückwunsch',birthday:'Geburtstag',default:'Alle anderen Antworten',moderation:'Pausen und Sperren',logs:'Änderungen am Server',youtube:'YouTube',twitch:'Twitch',tiktok:'TikTok',instagram:'Instagram',twitter:'Twitter',facebook:'Facebook',discord:'Discord',playstation:'PlayStation',xbox:'Xbox',nintendo:'Nintendo',linktree:'Link-Sammlung'};
+ const NAMEN={congratulate:'Persönlicher Glückwunsch',birthday:'Geburtstag',default:'Alle anderen Antworten',moderation:'Pausen und Sperren',logs:'Änderungen am Server',...Object.fromEntries(LINKS.map(k=>[k,plattformName(k)]))};
+ /* Zu welcher Plattform gehört die Nachricht? Leer, wenn zu keiner. */
+ const marke=k=>LINKS.includes(k)?k:/^notify_(youtube|twitch|tiktok)/.exec(k)?.[1]||'';
  function nachrichtenListe(c){
   const labels={...fallbackLabels,...Object.fromEntries(Object.entries(catalogue.categories).map(([key,e])=>[key,e.label])),...(currentBot()?.template_labels||{})},befehle=Object.fromEntries(supportedCommands());
   for(const key of Object.keys(befehle))if(!labels[key])labels[key]='/'+befehle[key][0];
@@ -195,7 +213,7 @@
   const wichtig=vomBot?['title','description','name','server']:['name','server','member_count','bot'],rest=Object.keys(PLATZHALTER).filter(p=>!wichtig.includes(p)),platzKnopf=p=>`<button type="button" class="quiet" data-placeholder="${p}" title="${esc(catalogue.placeholders[p]||'')}">${PLATZHALTER[p]}</button>`;
   const regler=(key,label,min,max,hilfe='')=>feld({name:'card_'+key,label,typ:'range',wert:s[key],hinweis:' ',hilfe,attr:`min="${min}" max="${max}" step="1"`}),weiter=(key,label)=>`<button type="button" class="quiet editor-weiter" data-weiter="${key}">Weiter zu ${label}</button>`;
   textZiel=null;
-  $('#content').innerHTML=`<div class="editor-wahl panel">${feld({name:'kategorie',label:'Welche Nachricht?',optionenHtml:listeHtml})}<p>${vomBot?'Den eigentlichen Text schreibt der Bot. Du bestimmst, wie die Nachricht drum herum aussieht.':'Du schreibst den Text. Den Namen der Person setzt der Bot selbst ein.'}</p></div>
+  $('#content').innerHTML=`<div class="editor-wahl panel">${feld({name:'kategorie',label:'Welche Nachricht?',optionenHtml:listeHtml})}<p${marke(selected)?` class="mit-logo">${plattformLogo(marke(selected))}`:'>'}${vomBot?'Den eigentlichen Text schreibt der Bot. Du bestimmst, wie die Nachricht drum herum aussieht.':'Du schreibst den Text. Den Namen der Person setzt der Bot selbst ein.'}</p></div>
   <div class="editor-layout" id="editor-layout"><div class="editor-spalte">
    <div class="editor-schritte" role="tablist" aria-label="Schritte">${SCHRITTE.map(([key,label],i)=>`<button type="button" role="tab" data-schritt="${key}" id="schritt-${key}" aria-controls="teil-${key}"><span>${i+1}</span>${label}</button>`).join('')}</div>
    <form id="embed-editor-v3" class="panel" novalidate>
@@ -231,7 +249,7 @@
    ${aufklapp('Sichern und zurücksetzen',`<div class="button-row"><button type="button" class="quiet" id="editor-original">Mitgelieferte Fassung laden</button><button type="button" class="quiet" id="editor-json-export">Als Datei sichern</button></div><p class="small muted abstand">Für Profis: Hier steht die Vorlage als Text (JSON). Du kannst eine gesicherte Vorlage einfügen und laden.</p><textarea id="editor-json" class="json-editor" aria-label="Vorlage als Text" spellcheck="false"></textarea><button type="button" class="quiet" id="editor-json-apply">Eingefügte Vorlage laden</button>`)}
   </div>
   <div class="editor-seite"><section class="editor-vorschau panel" id="editor-vorschau" aria-label="Vorschau"><div class="editor-vorschau-kopf"><h2>So sieht es aus</h2><small>Mira ist nur ein Beispiel.</small></div><div id="editor-preview"></div><p id="editor-card-status" class="small muted" aria-live="polite"></p><p id="editor-limit" class="small" role="status" hidden></p></section>
-   <div class="editor-leiste"><button type="button" class="quiet" id="editor-vorschau-knopf" aria-expanded="false" aria-controls="editor-vorschau">${svgIcon('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')}<span>Vorschau</span></button><button class="primary" id="editor-speichern" form="embed-editor-v3" disabled>Speichern</button><button type="button" class="quiet" id="editor-revert" title="Änderungen verwerfen" aria-label="Änderungen verwerfen" hidden>${svgIcon('<path d="M9 7H5V3M5 7a8 8 0 1 1-1 7"/>')}<span>Verwerfen</span></button><span id="editor-draft-status" role="status"></span>${allowed('edit.embeds')?'':'<span class="small muted">Du darfst hier nichts speichern. Basti kann es dir freigeben.</span>'}</div></div></div>`;
+   <div class="editor-leiste"><button type="button" class="quiet" id="editor-vorschau-knopf" aria-expanded="false" aria-controls="editor-vorschau">${svgIcon('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')}<span>Vorschau</span></button><button class="primary" id="editor-speichern" form="embed-editor-v3" disabled>Speichern</button><button type="button" class="quiet" id="editor-revert" title="Änderungen verwerfen" aria-label="Änderungen verwerfen" hidden>${svgIcon('<path d="M9 7H5V3M5 7a8 8 0 1 1-1 7"/>')}<span>Verwerfen</span></button><span id="editor-draft-status" role="status"></span>${darfAlles()?'':`<span class="small muted">${!allowed('edit.embeds')?'Du darfst hier nichts speichern.':`Speichern darfst du nur: ${Object.keys(TEILWORT).filter(k=>allowed('edit.embeds.'+k)).map(k=>TEILWORT[k]).join(', ')}.`} Basti kann dir mehr freigeben.</span>`}</div></div></div>`;
   const f=$('#embed-editor-v3'),geaendert=()=>{active.template=collect();markDraft();renderPreview();};
   renderFields();renderPreview();standZeigen();schrittZeigen(schritt);
   f.addEventListener('input',geaendert);
@@ -249,8 +267,10 @@
   bindForm(f,async(form,button)=>{
    if(!allowed('edit.embeds'))throw Error('Du darfst hier nichts speichern. Basti kann es dir freigeben.');
    let fertig;try{fertig=validateTemplate(collect());if(fertig.fields.some(x=>!x.name.trim()||!x.value.trim()))throw fehlerBei(fertig.fields.find(x=>!x.name.trim()||!x.value.trim()).name.trim()?'field_value':'field_name','Bei einem Kästchen fehlt noch etwas. Füll Überschrift und Text aus oder entferne es.');}catch(e){if(e.feld)zumFeld(e.feld);throw e;}
-   const key=currentKey(),category=selected,revision=active.revision||0;
-   await action('settings',{patch:{embed_templates:{[category]:fertig}}},$('#editor-speichern'));
+   const key=currentKey(),category=selected,revision=active.revision||0,alt={...baseTemplate(selected,settings()),...(settings().embed_templates?.[selected]||{})};
+   // Ohne „Abschicken“ sind fremde Teile gesperrt und gehen gar nicht mit. Weichen sie ab, hat nur jemand anders inzwischen gespeichert.
+   const fremd=!allowed('send.messages')?[]:[...new Set(Object.keys(TEIL).filter(k=>!darfTeil(k)&&!teilGleich(k,fertig[k],alt[k])).map(k=>TEILWORT[TEIL[k]]))];if(fremd.length)throw Error(`Das darfst du nicht speichern: ${fremd.join(', ')}. Basti kann es dir freigeben.`);
+   await action('settings',{patch:{embed_templates:{[category]:darfAlles()?fertig:Object.fromEntries(Object.entries(fertig).filter(([k])=>darfTeil(k)))}}},$('#editor-speichern'));
    const pending=drafts.get(key);if(pending&&(pending.revision||0)!==revision){standZeigen();return;}
    drafts.set(key,{template:structuredClone(fertig),dirty:false,revision});if(currentKey()===key&&$('#embed-editor-v3')){active.template=fertig;markDraft(false);}
   });

@@ -1,4 +1,4 @@
-# Freigaben: So dürfen Jarvis und Ultron in deinen Chat
+# Freigaben: So richtest du Jarvis und Ultron ein
 
 Diese Anleitung ist für dich als Streamer. Sie zeigt dir jeden Klick.
 Dieselben Schritte gibt es auch in der Bot-Zentrale auf der Seite **Freigaben**. Dort kannst du sie abhaken, vorlesen lassen und Texte mit einem Klick kopieren.
@@ -20,14 +20,78 @@ Dieselben Schritte gibt es auch in der Bot-Zentrale auf der Seite **Freigaben**.
 
 **Inhalt:**
 
-1. [Twitch](#twitch)
-2. [Eigene Namen für Jarvis und Ultron](#eigene-namen-für-jarvis-und-ultron) (freiwillig)
-3. [YouTube](#youtube)
-4. [TikTok](#tiktok)
+1. [Wer macht was?](#wer-macht-was)
+2. [Wo soll wer mitmachen?](#wo-soll-wer-mitmachen)
+3. [Wer macht welchen Teil?](#wer-macht-welchen-teil)
+4. [Twitch](#twitch)
+5. [Twitch: ein eigener Name](#twitch-ein-eigener-name) (freiwillig)
+6. [YouTube](#youtube)
+7. [TikTok](#tiktok)
+
+---
+
+## Wer macht was?
+
+Jarvis und Ultron sind zwei Bots. Du kannst beide benutzen oder nur einen.
+
+### Das macht Jarvis
+
+Jarvis hilft dir und deinen Zuschauern im Chat.
+
+- Er antwortet auf Befehle, zum Beispiel auf !discord.
+- Er schickt deine Links in den Chat.
+- Er macht Gewinnspiele.
+- Er sagt Bescheid, zum Beispiel wenn eine Pause vorbei ist.
+
+### Das macht Ultron
+
+Ultron passt auf, dass es im Chat friedlich bleibt.
+
+- Er schützt deinen Chat vor Spam und bösen Wörtern.
+- Er gibt Leuten eine Pause, wenn sie stören.
+- Er entfernt schlimme Nachrichten.
+- Er sperrt jemanden, wenn du das willst.
+
+---
+
+## Wo soll wer mitmachen?
+
+Das stellst du für jeden Bot und für jede Plattform einzeln ein.
+
+1. Öffne in der Bot-Zentrale die Seite **Freigaben**.
+2. Drück oben auf **Jarvis** oder auf **Ultron**.
+3. Drück darunter auf **Twitch** oder auf **YouTube**.
+4. Dort steht ein Schalter, zum Beispiel **Ultron auf YouTube benutzen**. Schalte ihn an oder aus.
+
+**Danach:** Oben beim Bot steht, wo er an ist. Zum Beispiel „Nur auf Twitch an“.
+
+Zwei Beispiele:
+
+- Auf Twitch sind am besten beide an.
+- Du willst auf YouTube nur Jarvis? Dann schalte dort Ultron aus.
+
+Das passiert, wenn einer aus ist:
+
+- *Jarvis ist aus.* Jarvis schickt dort keine Links und macht keine Gewinnspiele. Deine Befehle und deine automatischen Nachrichten übernimmt Ultron.
+- *Ultron ist aus.* Ultron entfernt dort nichts und gibt keine Pausen. Spam und böse Wörter bleiben dann stehen.
+- *Beide sind aus.* Dann macht dort niemand etwas.
+
+---
+
+## Wer macht welchen Teil?
+
+Ihr könnt das auch zu zweit machen. Es gibt dafür zwei verschiedene Rechte. In der Bot-Zentrale sieht jeder nur die Schritte, die er mit seinem Zugang machen darf.
+
+- *Du darfst **Zugangsdaten eintragen**.* Du machst alle Schritte bis zum Eintragen. Den Kanal verbindet danach jemand anderes.
+- *Du darfst **Twitch verbinden** oder **YouTube verbinden**.* Du meldest dich an und verbindest nur noch deinen Kanal. Das geht, sobald die Zugangsdaten eingetragen sind.
+- *Du darfst beides.* Du siehst alle Schritte.
+- *Du darfst nichts davon.* Dann musst du hier nichts tun. Auf der Seite steht nur, wer es macht und was Jarvis und Ultron können.
 
 ---
 
 ## Twitch
+
+Diese Schritte machst du nur einmal. Sie gelten dann für Jarvis und Ultron.
 
 ### Schritt 1: Bei Twitch anmelden
 
@@ -73,7 +137,9 @@ Ist das bei dir schon an? Dann mach mit dem nächsten Schritt weiter.
 
 ### Schritt 3: Die Entwickler-Seite von Twitch öffnen
 
-Dort meldest du den Bot an. Das kostet nichts. Die Seite ist meistens auf Englisch. Du brauchst nur ein paar Knöpfe.
+Dort meldest du Jarvis und Ultron an. Eine Anmeldung reicht für beide. Das kostet nichts.
+
+Die Seite ist meistens auf Englisch. Du brauchst nur ein paar Knöpfe.
 
 **Hier öffnen:** <https://dev.twitch.tv/console/apps>
 
@@ -113,7 +179,7 @@ Jarvis Ultron Chat 4821
 
 ### Schritt 5: Die Adresse eintragen
 
-Unser Bot benutzt diese Adresse nie. Twitch will nur, dass dort etwas steht.
+Wir benutzen diese Adresse nie. Twitch will nur, dass dort etwas steht.
 
 Adresse zum Kopieren:
 
@@ -142,7 +208,7 @@ http://localhost:3000
 
 **Ich komme nicht weiter:**
 
-- *„Chat Bot“ steht nicht in der Liste.* Nimm irgendeine andere Kategorie. Für den Bot ist das egal.
+- *„Chat Bot“ steht nicht in der Liste.* Nimm irgendeine andere Kategorie. Für uns ist das egal.
 - *Die Liste geht nicht auf.* Klick genau auf den kleinen Pfeil rechts im Feld.
 - *Ich habe mich verklickt.* Klick noch einmal auf das Feld und wähl neu.
 
@@ -177,7 +243,7 @@ Twitch fragt bei **Client Type**, welche Art von App das ist.
 
 ### Schritt 9: Die Client ID kopieren
 
-Die Client ID ist die Nummer von deinem Bot. Sie ist nicht geheim.
+Die Client ID ist wie eine Ausweis-Nummer für deine Bots. Sie ist nicht geheim.
 
 1. Such in der Liste deinen neuen Namen.
 2. Klick daneben auf **Manage**.
@@ -196,13 +262,15 @@ Die Client ID ist die Nummer von deinem Bot. Sie ist nicht geheim.
 
 Jetzt geht es auf unserer eigenen Seite weiter.
 
+Du verbindest nur deinen Kanal. Danach dürfen Jarvis und Ultron in deinen Chat.
+
 Öffne in der Bot-Zentrale die Seite **Verbinden**. Du findest sie links bei **Social Media**.
 
 1. Auf unserer Seite gibt es einen Kasten „Twitch“. Füg dort die Client ID in das Feld „Client-ID“ ein. Klick auf **Eintragen**.
 2. Klick auf **Mit Twitch verbinden**.
 3. Du bekommst einen Code. Klick auf **Twitch öffnen**.
 4. Schau, ob bei Twitch derselbe Code steht. Bestätige ihn.
-5. Twitch zeigt dir, was der Bot darf. Klick auf **Autorisieren**. Der Knopf kann auch etwas anders heißen.
+5. Twitch zeigt dir, was die Bots dürfen. Klick auf **Autorisieren**. Der Knopf kann auch etwas anders heißen.
 
 **Danach:** Twitch zeigt dir nur eine Seite mit Verbindungen und kein „Geschafft“. Das ist richtig so. Auf unserer Seite steht dann „Verbunden als“ und dein Name.
 
@@ -212,7 +280,7 @@ Jetzt geht es auf unserer eigenen Seite weiter.
 - *Es ist das falsche Konto verbunden.* Klick auf unserer Seite auf **Trennen**. Melde dich bei Twitch mit deinem Streamer-Konto an. Verbinde dann neu.
 - *Der Knopf zum Verbinden ist grau.* Dann fehlt darüber noch ein Wert, oder der Chat-Bot ist gerade aus. Das steht auf der Seite dabei. Ist er aus, dann sag der Person Bescheid, die sich um die Bot-Zentrale kümmert.
 
-### Was der Bot auf Twitch danach darf
+### Was Jarvis und Ultron auf Twitch danach dürfen
 
 - Den Chat lesen und in den Chat schreiben.
 - Leute pausieren oder sperren und das wieder aufheben.
@@ -220,14 +288,16 @@ Jetzt geht es auf unserer eigenen Seite weiter.
 - Andere Kanäle empfehlen.
 - Sehen, ob du live bist, dazu Titel, Spiel und Zuschauerzahl.
 
-Dein Passwort sieht er nie. An dein Geld kommt er nicht. Und er kann deinen Stream nicht starten oder beenden.
+Dein Passwort sehen sie nie. An dein Geld kommen sie nicht. Und sie können deinen Stream nicht starten oder beenden.
 
 ### Worauf du bei Twitch achten musst
 
-- Der Bot muss mindestens einmal im Monat laufen. Sonst musst du neu verbinden.
+- Der Chat-Bot muss mindestens einmal im Monat laufen. Sonst musst du neu verbinden.
 - Wenn du dein Twitch-Passwort änderst, musst du auch neu verbinden.
 
 ### So nimmst du die Erlaubnis bei Twitch zurück
+
+Soll nur einer von beiden aufhören? Dann musst du nichts trennen. Schalte ihn auf der Seite **Freigaben** aus.
 
 1. Klick auf unserer Seite „Verbinden“ auf **Trennen**.
 2. Öffne die Verbindungen bei Twitch.
@@ -239,30 +309,36 @@ Hier öffnen: <https://www.twitch.tv/settings/connections>
 
 ---
 
-## Eigene Namen für Jarvis und Ultron
+## Twitch: ein eigener Name
 
-Das ist freiwillig. Du kannst es auch später machen.
+Das ist freiwillig. Du kannst es auch später machen. Jeder Bot bekommt dafür sein eigenes Twitch-Konto.
 
-- **Ohne** eigene Konten schreibt der Bot mit deinem Konto. Im Chat steht: DeinKanal: „Jarvis: Hallo Max!“
-- **Mit** eigenen Konten steht im Chat: jarvis_deinkanal: „Hallo Max!“
+- **Ohne** eigenes Konto schreibt der Bot mit deinem Konto. Im Chat steht: DeinKanal: „Jarvis: Hallo Max!“
+- **Mit** eigenem Konto steht im Chat: jarvis_deinkanal: „Hallo Max!“
 
-### Schritt 1: Zwei E-Mail-Adressen bereitlegen
+Hier steht es für Jarvis. Für Ultron machst du [dieselben Schritte noch einmal](#das-gleiche-für-ultron).
 
-Du brauchst eine für Jarvis und eine für Ultron. Nimm nicht deine eigene.
+### Schritt 1: Eine E-Mail-Adresse für Jarvis bereitlegen
+
+Nimm nicht deine eigene.
 
 Der Grund: Sperrt Twitch einmal ein Konto, sperrt es auch alle anderen Konten mit derselben E-Mail-Adresse oder Handynummer. So bleibt dein Kanal sicher.
 
 **Hier öffnen:** <https://accounts.google.com/signup>
 
-**Danach:** Du hast zwei Adressen und kannst dort Mails lesen.
+1. Öffne die Adresse hier oben.
+2. Mach, was Google dir zeigt.
+3. Schreib dir die neue Adresse und das Passwort auf.
+
+**Danach:** Du hast eine Adresse nur für Jarvis und kannst dort Mails lesen.
 
 **Ich komme nicht weiter:**
 
-- *Ich habe schon freie Adressen.* Gut. Dann nimm die. Es darf nur kein anderes Twitch-Konto daran hängen.
-- *Kann ich eine Adresse für beide nehmen?* Twitch erlaubt das. Wird aber ein Bot gesperrt, ist der andere dann auch gesperrt.
-- *Google will eine Handynummer.* Die ist nur für Google. Bei den Twitch-Konten der Bots trägst du deine Nummer besser nicht ein.
+- *Ich habe schon eine freie Adresse.* Gut. Dann nimm die. Es darf nur kein anderes Twitch-Konto daran hängen.
+- *Kann ich die Adresse von Ultron nehmen?* Twitch erlaubt das. Wird aber Ultron gesperrt, ist Jarvis dann auch gesperrt.
+- *Google will eine Handynummer.* Die ist nur für Google. Beim Twitch-Konto von Jarvis trägst du deine Nummer besser nicht ein.
 
-### Schritt 2: Das Konto für Jarvis anlegen
+### Schritt 2: Ein Twitch-Konto für Jarvis anlegen
 
 Das machst du in einem privaten Fenster. So bleibst du im normalen Fenster mit deinem eigenen Konto angemeldet.
 
@@ -272,12 +348,13 @@ Adresse von Twitch zum Kopieren:
 https://www.twitch.tv
 ```
 
-1. Öffne ein privates Fenster. In Chrome und Edge: **Strg** + **Umschalt** + **N**. In Firefox: **Strg** + **Umschalt** + **P**.
-2. Füg dort oben die Adresse von Twitch ein und drück die **Eingabetaste**.
-3. Klick auf **Registrieren**.
-4. Denk dir einen Namen aus, zum Beispiel „jarvis_“ und dann deinen Kanalnamen. Er darf 4 bis 25 Zeichen haben.
-5. Nimm die E-Mail-Adresse für Jarvis.
-6. Twitch schickt 6 Zahlen per Mail. Tipp sie in den nächsten 5 Minuten ein.
+1. Ist noch ein privates Fenster offen? Schließ es zuerst.
+2. Öffne ein neues privates Fenster. In Chrome und Edge: **Strg** + **Umschalt** + **N**. In Firefox: **Strg** + **Umschalt** + **P**.
+3. Füg dort oben die Adresse von Twitch ein und drück die **Eingabetaste**.
+4. Klick auf **Registrieren**.
+5. Denk dir einen Namen aus, zum Beispiel „jarvis_“ und dann deinen Kanalnamen. Er darf 4 bis 25 Zeichen haben.
+6. Nimm die E-Mail-Adresse für Jarvis.
+7. Twitch schickt 6 Zahlen per Mail. Tipp sie in den nächsten 5 Minuten ein.
 
 **Danach:** Im privaten Fenster bist du jetzt als Jarvis angemeldet. Lass es offen.
 
@@ -285,19 +362,21 @@ https://www.twitch.tv
 
 - *Der Name ist schon weg.* Häng noch etwas an, zum Beispiel „bot“ oder eine Zahl.
 - *Es kommt keine Mail.* Schau im Spam-Ordner nach. Warte 5 Minuten. Prüf, ob du die Adresse richtig geschrieben hast.
-- *Twitch zeigt mein eigenes Konto.* Dann ist es kein privates Fenster. Private Fenster sind meistens dunkel und haben oben ein eigenes Zeichen.
+- *Twitch zeigt mein eigenes Konto oder das von Ultron.* Dann war noch ein privates Fenster offen, oder es ist gar kein privates. Schließ alle und öffne ein neues. Private Fenster sind meistens dunkel und haben oben ein eigenes Zeichen.
 
-### Schritt 3: Jarvis verbinden
+### Schritt 3: Das Konto von Jarvis verbinden
+
+Jetzt geht es auf unserer eigenen Seite weiter.
 
 Öffne in der Bot-Zentrale die Seite **Verbinden**. Du findest sie links bei **Social Media**.
 
-1. Klick im Kasten „Twitch“ auf **Eigene Namen für Jarvis und Ultron im Chat**.
+1. Klick oben auf **Jarvis** (oder **Ultron**) und dann auf **Jarvis soll mit eigenem Namen schreiben** (bei Ultron steht dort sein Name).
 2. Klick auf **Konto für Jarvis verbinden**.
 3. Du bekommst einen Code. Klick mit der **rechten** Maustaste auf **Twitch öffnen** und kopier den Link.
 4. Füg den Link im privaten Fenster oben ein und drück die **Eingabetaste**.
 5. Prüf den Code und klick auf **Autorisieren**.
 
-**Danach:** Auf unserer Seite steht „Verbunden als“ und der Name von deinem Jarvis-Konto.
+**Danach:** Auf unserer Seite steht „Verbunden als“ und der Name vom Jarvis-Konto.
 
 **Ich komme nicht weiter:**
 
@@ -305,41 +384,22 @@ https://www.twitch.tv
 - *Das private Fenster ist schon zu.* Mach ein neues auf und melde dich dort bei Twitch als Jarvis an.
 - *Der Knopf zum Verbinden ist grau.* Dann fehlt darüber noch ein Wert, oder der Chat-Bot ist gerade aus. Das steht auf der Seite dabei. Ist er aus, dann sag der Person Bescheid, die sich um die Bot-Zentrale kümmert.
 
-### Schritt 4: Das Gleiche für Ultron machen
+### Schritt 4: Jarvis zum Moderator machen
 
-Mach die zwei Schritte davor noch einmal, nur jetzt für Ultron.
-
-1. Schließ alle privaten Fenster.
-2. Öffne ein neues privates Fenster.
-3. Leg das Konto für Ultron an. Nimm die zweite E-Mail-Adresse.
-4. Klick auf der Seite „Verbinden“ auf **Konto für Ultron verbinden**. Mach dann weiter wie bei Jarvis.
-
-**Danach:** Bei Jarvis und bei Ultron steht „Verbunden als“ und der richtige Name.
-
-**Ich komme nicht weiter:**
-
-- *Im neuen Fenster bin ich noch als Jarvis angemeldet.* Dann war noch ein privates Fenster offen. Schließ wirklich alle und öffne ein neues.
-- *Brauche ich Ultron unbedingt?* Nein. Ohne eigenes Konto schreibt Ultron mit dem Konto von Jarvis oder mit deinem.
-- *Ich habe die Namen vertauscht.* Klick bei beiden auf **Trennen** und verbinde sie neu.
-
-### Schritt 5: Beide zu Moderatoren machen
-
-Als Moderatoren dürfen Jarvis und Ultron selbst Leute pausieren. Und Twitch hält ihre Links nicht auf.
+Als Moderator darf Jarvis Links schreiben, ohne dass Twitch sie aufhält.
 
 **Hier öffnen:** <https://dashboard.twitch.tv/stream-manager>
 
-Die zwei Befehle:
+Der Befehl:
 
 ```text
 /mod jarvis_deinkanal
-/mod ultron_deinkanal
 ```
 
-1. Nimm die zwei Befehle aus dem Kasten. Ersetz die Namen durch die Namen von deinen zwei Konten.
-2. Schreib den ersten Befehl in deinen eigenen Twitch-Chat und drück die **Eingabetaste**.
-3. Mach das Gleiche mit dem zweiten.
+1. Nimm den Befehl aus dem Kasten. Ersetz den Namen durch den Namen vom Jarvis-Konto.
+2. Schreib den Befehl in deinen eigenen Twitch-Chat und drück die **Eingabetaste**.
 
-**Danach:** Schreib **/mods** in deinen Chat. Dann zeigt Twitch dir alle Moderatoren. Beide Namen sind dabei.
+**Danach:** Schreib **/mods** in deinen Chat. Dann zeigt Twitch dir alle Moderatoren. Der Name von Jarvis ist dabei.
 
 **Ich komme nicht weiter:**
 
@@ -347,11 +407,24 @@ Die zwei Befehle:
 - *Ich finde meinen Chat nicht.* Es geht auch so: Öffne dein Creator-Dashboard. Klick auf **Community**, dann auf **Rollenverwaltung** und auf **Hinzufügen**.
 - *Twitch kennt den Namen nicht.* Schreib den Namen genau so wie beim Anlegen. Leerzeichen gibt es in Twitch-Namen nicht.
 
+### Das Gleiche für Ultron
+
+Mach die vier Schritte noch einmal. Nimm überall Ultron statt Jarvis:
+
+1. Leg eine eigene E-Mail-Adresse für Ultron bereit. Nimm nicht die von Jarvis. Wird ein Bot gesperrt, ist der andere sonst auch gesperrt.
+2. Schließ alle privaten Fenster und öffne ein neues. Leg dort das Konto für Ultron an, zum Beispiel „ultron_“ und dann deinen Kanalnamen.
+3. Klick auf der Seite „Verbinden“ auf **Konto für Ultron verbinden**.
+4. Mach auch Ultron zum Moderator: **/mod ultron_deinkanal**
+
+Als Moderator darf Ultron selbst Pausen geben und Nachrichten entfernen. Sonst macht das dein eigener Kanal für ihn.
+
+Brauchst du das unbedingt? Nein. Ohne eigenes Konto schreibt Ultron mit dem Konto von Jarvis oder mit deinem.
+
 ---
 
 ## YouTube
 
-Die Schritte 1 bis 4 macht jeder. Danach gibt es zwei Wege. Schritt 2 zeigt dir, welcher deiner ist.
+Auch diese Schritte machst du nur einmal für beide. Die Schritte 1 bis 4 macht jeder. Danach gibt es zwei Wege. Schritt 2 zeigt dir, welcher deiner ist.
 
 ### Schritt 1: Bei YouTube anmelden
 
@@ -434,9 +507,9 @@ Für normale Kanäle. Du verbindest einmal und dann läuft es.
 
 ### Schritt 5: Ein Google-Projekt anlegen
 
-Das Projekt ist wie ein Ordner für deinen Bot. Es kostet nichts. Du brauchst keine Kreditkarte.
+Das Projekt ist wie ein Ordner für deine Bots. Eins reicht für Jarvis und Ultron. Es kostet nichts. Du brauchst keine Kreditkarte.
 
-> **Achtung:** Schau zuerst oben rechts: Ist dein Kanal-Konto angemeldet? Nur dieses Konto darf den Bot später verbinden. Das lässt sich nicht mehr ändern.
+> **Achtung:** Schau zuerst oben rechts: Ist dein Kanal-Konto angemeldet? Nur dieses Konto darf die Bots später verbinden. Das lässt sich nicht mehr ändern.
 
 **Hier öffnen:** <https://console.cloud.google.com/auth/overview/personal>
 
@@ -472,9 +545,9 @@ Danach darf dein Projekt mit YouTube arbeiten.
 - *Google will mir einen kostenlosen Testzeitraum geben.* Den brauchst du nicht. Klick auf **Ablehnen**. Du brauchst auch keine Kreditkarte.
 - *Ich bin auf einer anderen Seite gelandet.* Such oben im Suchfeld nach „YouTube Data API v3“ und klick sie an.
 
-### Schritt 7: Den Zugang für den Bot machen
+### Schritt 7: Den Zugang für die Bots machen
 
-Google nennt so einen Zugang **Client**.
+Google nennt so einen Zugang **Client**. Einer reicht für beide.
 
 > **Achtung:** Nimm genau die Auswahl mit den Fernsehgeräten. Das klingt komisch, ist aber richtig. Mit einer anderen klappt es später nicht.
 
@@ -516,7 +589,9 @@ Das Fenster von Google bleibt offen. Du kopierst jetzt beides auf unsere Seite.
 
 ### Schritt 9: Deinen Kanal verbinden
 
-Google fragt gleich, ob der Bot dein YouTube-Konto verwalten darf. Das ist die richtige Frage.
+Google fragt gleich, ob die App dein YouTube-Konto verwalten darf. Das ist die richtige Frage.
+
+Du verbindest nur deinen Kanal. Danach dürfen Jarvis und Ultron in deinen Chat.
 
 Öffne in der Bot-Zentrale die Seite **Verbinden**. Du findest sie links bei **Social Media**.
 
@@ -544,7 +619,7 @@ Nimm diesen Weg nur, wenn dein Kanal ein Brand-Konto ist oder wenn Google dir di
 
 ### Schritt 5: Ein Google-Projekt anlegen
 
-Das Projekt ist wie ein Ordner für deinen Bot. Es kostet nichts. Du brauchst keine Kreditkarte.
+Das Projekt ist wie ein Ordner für deine Bots. Eins reicht für Jarvis und Ultron. Es kostet nichts. Du brauchst keine Kreditkarte.
 
 **Hier öffnen:** <https://console.cloud.google.com/projectcreate>
 
@@ -612,7 +687,7 @@ Jarvis und Ultron
 
 ### Schritt 8: Dich selbst als Testnutzer eintragen
 
-Nur Leute aus dieser Liste dürfen den Bot verbinden.
+Nur Leute aus dieser Liste dürfen die Bots verbinden.
 
 **Hier öffnen:** <https://console.cloud.google.com/auth/audience>
 
@@ -629,9 +704,9 @@ Nur Leute aus dieser Liste dürfen den Bot verbinden.
 - *Ich sehe keine Testnutzer.* Schau, ob ganz oben das richtige Projekt steht. Bei der Zielgruppe muss **External** oder **Extern** stehen.
 - *Soll ich auf „Publish app“ klicken?* Nein. Dafür will Google eine eigene öffentliche Internetseite und eine Datenschutzerklärung.
 
-### Schritt 9: Den Zugang für den Bot machen
+### Schritt 9: Den Zugang für die Bots machen
 
-Google nennt so einen Zugang **Client**.
+Google nennt so einen Zugang **Client**. Einer reicht für beide.
 
 > **Achtung:** Nimm genau die Auswahl mit den Fernsehgeräten. Das klingt komisch, ist aber richtig. Mit einer anderen klappt es später nicht.
 
@@ -673,7 +748,9 @@ Das Fenster von Google bleibt offen. Du kopierst jetzt beides auf unsere Seite.
 
 ### Schritt 11: Deinen Kanal verbinden
 
-Google fragt gleich, ob der Bot dein YouTube-Konto verwalten darf. Das ist die richtige Frage.
+Google fragt gleich, ob die App dein YouTube-Konto verwalten darf. Das ist die richtige Frage.
+
+Du verbindest nur deinen Kanal. Danach dürfen Jarvis und Ultron in deinen Chat.
 
 Öffne in der Bot-Zentrale die Seite **Verbinden**. Du findest sie links bei **Social Media**.
 
@@ -692,22 +769,24 @@ Google fragt gleich, ob der Bot dein YouTube-Konto verwalten darf. Das ist die r
 - *Der Code ist falsch oder abgelaufen.* Hol dir auf unserer Seite einen neuen Code. Kopier ihn, statt ihn abzutippen.
 - *Der Knopf zum Verbinden ist grau.* Dann fehlt darüber noch ein Wert, oder der Chat-Bot ist gerade aus. Das steht auf der Seite dabei. Ist er aus, dann sag der Person Bescheid, die sich um die Bot-Zentrale kümmert.
 
-### Was der Bot auf YouTube danach darf
+### Was Jarvis und Ultron auf YouTube danach dürfen
 
 - Den Live-Chat lesen und dort schreiben.
 - Leute pausieren oder sperren und eine Sperre wieder aufheben.
 - Einzelne Nachrichten löschen.
 - Sehen, ob du live bist.
 
-Google hat dafür nur eine große Erlaubnis. Damit könnte man auch Videos ändern. Unser Bot macht das nicht. Er benutzt nur den Live-Chat. Dein Passwort sieht er nie.
+Google hat dafür nur eine große Erlaubnis. Damit könnte man auch Videos ändern. Jarvis und Ultron machen das nicht. Sie benutzen nur den Live-Chat. Dein Passwort sehen sie nie.
 
 ### Worauf du bei YouTube achten musst
 
-- YouTube gibt dem Bot jeden Tag nur eine bestimmte Menge an Abfragen. Für 6 Stunden Stream am Tag reicht sie. Ist sie weg, macht er Pause bis etwa 9 Uhr morgens.
-- Gibt der Bot jemandem auf YouTube eine Pause, kann er sie nicht früher beenden. Sie läuft von allein ab.
+- YouTube erlaubt jeden Tag nur eine bestimmte Menge an Abfragen. Für 6 Stunden Stream am Tag reicht sie. Ist sie weg, machen Jarvis und Ultron Pause bis etwa 9 Uhr morgens.
+- Gibt Ultron jemandem auf YouTube eine Pause, kann man sie nicht früher beenden. Sie läuft von allein ab.
 - Nur beim längeren Weg: Du musst alle 7 Tage neu verbinden. Google will das so. Du machst dafür nur den letzten Schritt noch einmal.
 
 ### So nimmst du die Erlaubnis bei YouTube zurück
+
+Soll nur einer von beiden aufhören? Dann musst du nichts trennen. Schalte ihn auf der Seite **Freigaben** aus.
 
 1. Klick auf unserer Seite „Verbinden“ auf **Trennen**.
 2. Öffne die verknüpften Apps bei Google.
@@ -716,11 +795,24 @@ Google hat dafür nur eine große Erlaubnis. Damit könnte man auch Videos ände
 
 Hier öffnen: <https://myaccount.google.com/linkedapps>
 
+### Ein eigener Name auf YouTube
+
+Das ist auf YouTube nicht nötig. Jarvis schreibt dort über deinen Kanal, und davor steht „Jarvis:“. Bei Ultron ist es genauso.
+
+- *Beim kurzen Weg:* Ein eigenes Konto geht dort nicht. Google lässt nur dein eigenes Konto verbinden.
+- *Beim längeren Weg:* Das geht, macht aber mehr Arbeit:
+
+1. Leg ein eigenes Google-Konto für Jarvis an. Es braucht auch einen eigenen YouTube-Kanal.
+2. Trag die E-Mail-Adresse von diesem Konto bei den Testnutzern ein. Das geht so wie bei deiner eigenen.
+3. Klick auf unserer Seite „Verbinden“ oben auf **Jarvis** (oder **Ultron**) und dann auf **Jarvis soll mit eigenem Namen schreiben** (bei Ultron steht dort sein Name).
+4. Klick auf **Konto für Jarvis verbinden** und melde dich mit dem neuen Konto an.
+5. Auch dieses Konto musst du alle 7 Tage neu verbinden.
+
 ---
 
 ## TikTok
 
-Auf TikTok können Jarvis und Ultron nicht mitmachen. TikTok hat keinen offiziellen Weg, mit dem ein Bot im LIVE-Chat lesen, schreiben oder Leute stumm schalten darf.
+Auf TikTok können Jarvis und Ultron nicht mitmachen. TikTok hat keinen offiziellen Weg, mit dem ein Bot im LIVE-Chat lesen, schreiben oder Leute stumm schalten darf. Das liegt nicht an dir und nicht an dieser Webseite.
 
 Im Internet gibt es Programme, die es trotzdem versuchen. Davon raten wir ab:
 
@@ -729,7 +821,7 @@ Im Internet gibt es Programme, die es trotzdem versuchen. Davon raten wir ab:
 - Macht ein fremdes Programm in deinem LIVE Probleme, bist du dafür verantwortlich. TikTok kann dir LIVE dann einschränken.
 - Manche Programme wollen deine TikTok-Anmeldung, zum Beispiel ein „Cookie“ oder eine „Session-ID“. Gib das nie her. Wer das hat, kommt in dein Konto.
 
-TikTok hat aber gute eigene Werkzeuge. Hier stellst du sie ein.
+TikTok hat gute eigene Werkzeuge gegen Spam und böse Wörter. Hier stellst du sie ein.
 
 ### Schritt 1: Die LIVE-Einstellungen öffnen
 

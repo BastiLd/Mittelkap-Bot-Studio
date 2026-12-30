@@ -1,0 +1,122 @@
+/* Rundgang: Lichtkegel, Figur und Sprechblase. Ohne laufenden Rundgang gilt hier nichts. */
+.rg{--rg-farbe:var(--jarvis);--rg-nacht:rgb(14 20 24/.64);--rg-kopf:0px;--rg-unten:0px;position:fixed;inset:0;z-index:65;pointer-events:none;font-size:16px}
+html:is([data-theme=dark],[data-theme=midnight],[data-theme=graphite]) .rg{--rg-nacht:rgb(0 0 0/.7)}
+/* Spricht Ultron, wird alles, was zeigt, rot. */
+.rg[data-wer=ultron]{--rg-farbe:var(--ultron)}
+body.helfer-offen .rg{display:none}body.rg-an .helfer-knopf{visibility:hidden}
+.rg-decke{position:absolute;inset:0;pointer-events:auto}.rg-decke.dunkel{background:var(--rg-nacht)}
+/* Das Loch im Dunkeln: der Schatten außen ist das Dunkle, der helle Schein macht die Kante weich. */
+.rg-loch{position:absolute;border-radius:16px;box-shadow:0 0 0 3px var(--rg-farbe),0 0 26px 9px color-mix(in srgb,var(--rg-farbe) 46%,transparent),0 0 0 300vmax var(--rg-nacht)}.rg-loch[hidden]{display:none}
+.rg-platz{height:70vh;pointer-events:none}
+
+/* Karte */
+.rg-karte{position:absolute;left:0;top:0;display:flex;align-items:flex-end;pointer-events:auto;outline:0;color:var(--text);visibility:hidden}.rg.da .rg-karte{visibility:visible}
+.rg-karte:focus-visible{box-shadow:none}
+.rg-blase{position:relative;flex:0 0 auto;width:390px;border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:6px 6px 0 rgb(0 0 0/.22);padding:14px 20px 18px}
+.rg-figur{position:relative;flex:0 0 auto;width:172px;height:172px;z-index:1}.rg-bild{position:absolute;inset:0}.rg-pose{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center}.rg-pose.kommt{opacity:0}.rg-pose.gespiegelt{transform:scaleX(-1)}
+.rg-pose .figur{flex:0 0 auto;width:100%;height:auto;filter:drop-shadow(0 10px 14px rgb(0 0 0/.3))}.rg-pose.zwei .figur{width:62%}.rg-pose.zwei .figur+.figur{margin-left:-20%}
+/* Namensschild: Wer spricht gerade? */
+.rg-name{position:absolute;left:50%;bottom:-3px;translate:-50%;padding:3px 10px 4px;border-radius:7px;background:var(--rg-farbe);color:#2b1a05;font-size:14px;line-height:1.2;box-shadow:2px 2px 0 rgb(0 0 0/.25);transition:background .2s}.rg[data-wer=ultron] .rg-name{background:color-mix(in srgb,var(--ultron) 88%,#000);color:#fff}.rg-figur:has(.zwei) .rg-name,.rg-figur:not(:has(.figur)) .rg-name{display:none}
+/* Zipfel der Sprechblase: zeigt zur Figur */
+.rg-blase::before{content:"";position:absolute;bottom:58px;left:-10px;width:18px;height:18px;background:var(--surface);border:solid var(--line);border-width:0 0 1px 1px;transform:rotate(45deg);border-radius:0 0 0 4px}
+.rg[data-figur=rechts] .rg-karte{flex-direction:row-reverse}.rg[data-figur=rechts] .rg-blase::before{left:auto;right:-10px;border-width:1px 1px 0 0;border-radius:0 4px 0 0}
+.rg[data-figur=oben] .rg-karte{flex-direction:column;align-items:flex-start}.rg[data-figur=oben] .rg-blase::before{display:none}
+.rg[data-art=frei][data-figur=oben] .rg-figur{width:132px;height:132px;margin:0 0 -16px 18px}.rg[data-art=frei][data-figur=oben] .rg-blase{width:350px}
+/* Steht die Karte über oder unter dem Ziel, ist sie breit und flach. So bleibt mehr vom Ziel zu sehen. */
+.rg[data-art=frei]:is([data-lage=unten],[data-lage=oben]) .rg-blase{width:480px}
+.rg[data-art=frei]:is([data-lage=unten],[data-lage=oben]).mit-extra .rg-blase{width:min(690px,calc(100vw - 480px))}
+.rg[data-art=frei]:is([data-lage=unten],[data-lage=oben]).mit-extra .rg-inhalt{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px;align-items:center}
+.rg[data-art=frei]:is([data-lage=unten],[data-lage=oben]).mit-extra .rg-extra{margin-top:0}
+
+.rg-kopf{display:flex;align-items:center;gap:8px;min-height:44px;margin:0 -8px 4px 0}
+.rg-stand{flex:1;min-width:0;display:flex;align-items:center;gap:12px}.rg-zahl{font-size:15px;font-weight:600;color:var(--muted);white-space:nowrap}
+.rg-balken{flex:1;max-width:120px;height:6px;border-radius:3px;background:var(--chrome);overflow:hidden}.rg-balken i{display:block;height:100%;border-radius:3px;background:var(--good);transform:scaleX(0);transform-origin:left}
+.ohne-stand .rg-balken{visibility:hidden}
+.rg button.rg-ton{min-height:40px;padding:6px 10px;gap:7px;font-size:15px;color:var(--muted);border-color:transparent;background:transparent;white-space:nowrap}.rg-ton svg{width:20px;height:20px;flex:0 0 20px}
+.rg button.rg-ton:hover{background:var(--chrome);color:var(--text)}
+.rg button.rg-ton[aria-pressed=true]{color:var(--text);border-color:var(--good);background:color-mix(in srgb,var(--good) 16%,transparent)}
+.rg button.rg-ton-gross{width:100%;min-height:50px;border-color:var(--line);color:var(--text);font-size:16px}.rg button.rg-ton-gross:not([aria-pressed=true]){border:var(--strich,1px) solid var(--tinte,var(--line));box-shadow:var(--hub,0px) var(--hub,0px) 0 var(--tief,transparent)}.ohne-stand .rg-kopf .rg-ton{display:none}
+.rg-zu{color:var(--text)}
+
+.rg h2{font:400 25px/1.18 var(--display);letter-spacing:0;margin:0 0 7px;text-wrap:balance}
+.rg .rg-text{font-size:17px;line-height:1.48;margin:0;color:var(--text)}.rg .rg-klein{font-size:15px;color:var(--muted);margin:8px 0 0}
+.rg .rg-danach{display:flex;align-items:center;gap:9px;grid-column:1/-1;margin:12px 0 0;font-size:16px;font-weight:600;color:var(--text)}
+.rg-extra{margin-top:14px;min-width:0}
+.rg-fuss{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px}.rg-fuss button{min-height:48px;font-size:16px;padding:10px 18px}.rg-fuss button:last-child{min-width:132px;margin-left:auto}.rg-fuss .primary{font-size:17px}
+/* Am Handy bleibt ein Knopf nach dem Antippen sonst dunkel. */
+@media(hover:none){.rg .rg-fuss button.primary:hover:not(:disabled){background:var(--accent);border-color:var(--accent);color:var(--surface)}.rg .rg-fuss button.quiet:hover:not(:disabled){background:transparent}}
+
+/* Beispiel als kleiner Chat */
+.rg-chat{display:grid;gap:8px;padding:11px 12px;border-radius:12px;background:color-mix(in srgb,var(--chrome) 52%,var(--surface))}
+.rg-zeile{display:grid;grid-template-columns:30px minmax(0,1fr);gap:9px;align-items:start}.rg .rg-zeile p,.rg .rg-notiz{margin:0;font-size:15px;line-height:1.4;color:var(--text);overflow-wrap:anywhere}.rg-zeile p b{display:block;font-size:13px;color:var(--muted);font-weight:600}
+.rg-kopfbild{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--surface);font-weight:700;font-size:14px;overflow:hidden}.rg-kopfbild .figur{width:100%;height:100%;object-fit:cover}.rg-kopfbild.rg-jarvis{background:var(--jarvis-feld)}.rg-kopfbild.rg-ultron{background:var(--ultron-feld)}
+.rg-weg p span{text-decoration:line-through;color:var(--muted)}.rg .rg-notiz{color:var(--muted);font-weight:600}
+
+/* Schritte */
+.rg-schritte{list-style:none;margin:0;padding:0;counter-reset:s}.rg-schritte li{counter-increment:s;display:flex;gap:11px;padding:5px 0;font-size:16px;line-height:1.4}.rg-schritte li::before{content:counter(s);flex:0 0 26px;height:26px;display:grid;place-items:center;border-radius:8px;background:var(--accent);color:var(--surface);font-weight:700;font-size:14px}
+/* Zeilen für beide, für Jarvis und für Ultron. Am Ende steht daneben, was erledigt ist. */
+.rg-jeder{list-style:none;margin:0;padding:0;display:grid;gap:6px}.rg-jeder li>*{display:grid;grid-template-columns:54px minmax(0,1fr);gap:11px;align-items:center;width:100%;min-height:48px;padding:6px 10px 7px;border-radius:12px;background:color-mix(in srgb,var(--chrome) 52%,var(--surface));font-size:16px;font-weight:400;line-height:1.35;text-align:left;color:var(--text)}
+.rg-jeder li:is(.fertig,.offen)>*{grid-template-columns:54px minmax(0,1fr) 26px}.rg-koepfe{display:flex;justify-content:center}.rg-koepfe .rg-kopfbild+.rg-kopfbild{margin-left:-7px}.rg-koepfe .rg-kopfbild{box-shadow:0 0 0 2px var(--surface)}
+.rg-jeder-text>*{display:block}.rg-jeder-text>span{font-size:15px}.rg-stand-zeichen{display:grid;place-items:center;width:26px;height:26px}.rg-stand-zeichen svg{width:20px;height:20px;color:var(--muted)}.rg-jeder .fertig .rg-stand-zeichen{border-radius:8px;background:var(--good)}.rg-jeder .fertig svg{width:18px;height:18px;stroke-width:2.6;color:var(--surface)}
+.rg .rg-jeder button{border:1px solid var(--line);justify-content:stretch}.rg .rg-jeder button:hover{background:var(--chrome)}
+/* Frage und Antwort, zum Beispiel „nur YouTube“ */
+.rg-tipp{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--rg-farbe) 15%,var(--surface))}.rg-tipp .plattform-logo{flex:0 0 28px;width:28px;height:28px;margin-top:2px}.rg .rg-tipp p{margin:0;font-size:16px;line-height:1.42;color:var(--text)}.rg-tipp b{display:block}
+
+/* Ausprobieren */
+.rg-saetze{display:flex;flex-wrap:wrap;gap:8px}.rg-saetze button{min-height:44px;padding:8px 13px;text-align:left;font-size:15px;font-weight:500;line-height:1.3;border:1px solid var(--line);background:color-mix(in srgb,var(--jarvis) 17%,var(--surface));color:var(--text)}.rg-saetze button:hover{background:color-mix(in srgb,var(--jarvis) 30%,var(--surface))}
+.rg-schreiben{display:flex;gap:8px;margin:10px 0 0}.rg-schreiben input{flex:1;min-width:0;font-size:16px!important}.rg-schreiben button{flex:0 0 48px;width:48px;padding:0}.rg-schreiben svg{width:21px;height:21px}
+
+@media(max-width:800px),(max-height:520px) and (pointer:coarse){body.rg-an .s-probe .s-chatliste:not(:has(.s-notiz-gross)){height:clamp(130px,27dvh,300px)}}
+
+/* Mitte: Begrüßung und Schluss */
+.rg[data-art=frei][data-lage=mitte] .rg-figur{width:230px;height:230px}.rg[data-art=frei][data-lage=mitte] .rg-figur:has(.zwei){width:320px;height:200px}.rg[data-art=frei][data-lage=mitte] .rg-blase{width:430px;padding:16px 26px 24px}.rg[data-art=frei][data-lage=mitte] h2{font-size:31px}
+.rg-konfetti{position:absolute;inset:0;overflow:hidden}.rg-konfetti i{position:absolute;top:-18px;left:var(--x);width:11px;height:15px;border-radius:2px;background:var(--f);animation:rg-fall 3s var(--d) cubic-bezier(.3,.4,.6,1) both}
+
+/* Hinweise wandern nach oben, sonst liegen sie auf den Knöpfen. */
+@media(max-width:800px),(max-height:520px) and (pointer:coarse){body.rg-an #toast{top:calc(10px + env(safe-area-inset-top));bottom:auto!important}}
+
+/* Handy hoch: ein Blatt von unten, Jarvis schaut über die Kante. */
+.rg[data-art=blatt]{--rg-kopf:46px}
+.rg[data-art=blatt] .rg-karte{top:auto;right:0;bottom:var(--rg-unten);display:block}
+.rg[data-art=blatt] .rg-blase{width:auto;max-height:calc(100dvh - 210px);overflow-y:auto;overscroll-behavior:contain;border-width:1px 0 0;border-radius:20px 20px 0 0;box-shadow:0 -8px 30px rgb(0 0 0/.3);padding:8px 16px 0}
+.rg[data-art=blatt] .rg-figur{position:absolute;left:8px;top:-46px;width:98px;height:98px;pointer-events:none}.rg:is([data-art=blatt],[data-art=seite]) .rg-name{font-size:13px;padding:2px 8px 3px}
+.rg[data-art=blatt] .rg-kopf{padding-left:98px;margin-bottom:16px}.rg.ohne-stand[data-art=blatt] .rg-kopf{margin-bottom:4px}
+.rg:is([data-art=blatt],[data-art=seite]) .rg-kopf{position:relative}.rg:is([data-art=blatt],[data-art=seite]) .rg-balken{position:absolute;left:0;right:8px;bottom:-5px;max-width:none;height:4px}.rg.ohne-stand .rg-balken{display:none}
+.rg[data-art=blatt] .rg-ton{padding-inline:8px}
+.rg[data-art=blatt] .rg-zahl{padding-left:4px}
+.rg[data-art=blatt] h2{font-size:23px}.rg[data-art=blatt] .rg-extra{margin-top:12px}.rg[data-art=blatt] .rg-fuss{margin-top:12px;position:sticky;bottom:0;background:var(--surface);padding:3px 0 calc(14px + env(safe-area-inset-bottom))}
+.rg[data-art=blatt] .rg-fuss .primary{flex:1}
+/* Ohne Ziel ist oben Platz: Jarvis darf groß sein. */
+.rg[data-art=blatt]:not([data-ziel=da]){--rg-kopf:150px}.rg[data-art=blatt]:not([data-ziel=da]) .rg-figur{width:206px;height:206px;top:-176px;left:50%;translate:-50% 0}.rg[data-art=blatt]:not([data-ziel=da]) .rg-figur:has(.zwei){width:310px;height:192px;top:-184px}.rg[data-art=blatt]:not([data-ziel=da]) .rg-name{bottom:6px;font-size:14px}.rg[data-art=blatt]:not([data-ziel=da]) .rg-kopf{padding-left:0}.rg[data-art=blatt]:not([data-ziel=da]) h2{font-size:27px}.rg[data-art=blatt]:not([data-ziel=da]) .rg-blase{max-height:calc(100dvh - 110px)}
+@media(max-height:700px){.rg[data-art=blatt]:not([data-ziel=da]) .rg-figur{width:140px;height:140px;top:-108px}.rg[data-art=blatt]:not([data-ziel=da]) .rg-figur:has(.zwei){width:210px;height:130px;top:-122px}/* Kleines Handy: Das Ziel braucht den Platz mehr als das Beispiel. */.rg[data-art=blatt] .rg-inhalt:has(.rg-danach) .rg-extra:has(.rg-chat){display:none}}
+/* Sehr schmal: beim Vorlesen reicht das Zeichen. */
+@media(max-width:350px){.rg[data-art=blatt] .rg-kopf .rg-ton span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}@media(max-width:650px){.rg[data-art=seite] .rg-kopf .rg-ton span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+/* Tastatur offen: nur noch das Feld */
+.rg.tippt:not([data-art=frei]) :is(.rg-figur,.rg-kopf,.rg-worte,.rg-saetze,.rg-fuss){display:none}.rg.tippt{--rg-kopf:0px!important}.rg.tippt .rg-extra,.rg.tippt .rg-schreiben{margin-top:0}.rg.tippt[data-art=blatt] .rg-blase{padding-block:10px;border-radius:0}
+
+/* Handy quer oder stark vergrößert: Karte an der Seite, die Webseite rückt daneben. */
+.rg[data-art=seite]{--rg-breit:clamp(236px,43vw,372px)}
+.rg[data-art=seite] .rg-karte{left:auto;right:0;bottom:0;display:block;width:calc(var(--rg-breit) + env(safe-area-inset-right))}
+.rg[data-art=seite] .rg-blase{width:auto;height:100%;display:flex;flex-direction:column;border-width:0 0 0 1px;border-radius:20px 0 0 20px;box-shadow:-8px 0 30px rgb(0 0 0/.3);padding:8px calc(14px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) 16px}
+.rg[data-art=seite] .rg-figur{position:absolute;left:12px;top:6px;width:58px;height:58px;pointer-events:none}.rg[data-art=seite] .rg-name{font-size:12px;padding:1px 6px 2px;bottom:-7px}.rg[data-art=seite] .zwei .figur{width:100%}.rg[data-art=seite] .zwei .figur+.figur{display:none}.rg[data-art=seite] .rg-kopf{padding-left:62px;margin-bottom:12px;flex:0 0 auto;min-height:50px;gap:4px}
+.rg[data-art=seite] .rg-inhalt{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 3px}.rg[data-art=seite] h2{font-size:21px}.rg[data-art=seite] .rg-text{font-size:16px}.rg[data-art=seite] .rg-extra{margin-top:8px}.rg[data-art=seite] .rg-chat{gap:5px;padding:8px 10px}.rg[data-art=seite] .rg-danach{margin-top:7px;font-size:15px}.rg[data-art=seite] .rg-danach .rg-kopfbild{width:24px;height:24px}.rg[data-art=seite] .rg-jeder{gap:5px}.rg[data-art=seite] .rg-jeder li>*{min-height:42px;padding-block:3px 4px}
+.rg[data-art=seite] .rg-fuss{margin-top:8px;flex:0 0 auto;gap:8px}.rg[data-art=seite] .rg-fuss button{padding-inline:12px;min-height:44px}.rg[data-art=seite] .rg-fuss button:last-child{min-width:104px;flex:1}
+body.rg-seite .main-wrap{padding-right:clamp(236px,43vw,372px)}body.rg-seite .main-wrap main{padding-right:12px!important}body.rg-seite .mobile-bottom-bar{visibility:hidden}body.rg-seite :is(.s-kann-gross,.s-zweier,.grid-2,.s-filter-paar){grid-template-columns:minmax(0,1fr)!important}
+
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-reduced-motion="true"]){
+  & .rg-karte{transition:translate .42s cubic-bezier(.22,1,.36,1)}
+  & .rg{animation:rg-da .28s ease both}
+  & .rg.da .rg-karte{animation:rg-da .3s ease both}& .rg.da .rg-blase{animation:rg-hoch .42s cubic-bezier(.22,1,.36,1) both}
+  & .rg-pose:not(.kommt) .figur{animation:rg-hopp .5s cubic-bezier(.34,1.56,.64,1) backwards}& .rg-pose.zwei .figur+.figur{animation-delay:.12s}
+  & .rg-inhalt.neu{animation:rg-neu .3s cubic-bezier(.22,1,.36,1) both}
+  & .rg-balken i{transition:transform .4s cubic-bezier(.22,1,.36,1)}
+  & .rg-karte.stups .rg-blase{animation:rg-stups .42s}
+ }
+}
+@keyframes rg-da{from{opacity:0}}
+@keyframes rg-hoch{from{transform:translateY(22px)}}
+@keyframes rg-hopp{from{opacity:0;transform:translateY(16px) scale(.9)}}
+@keyframes rg-neu{from{opacity:0;transform:translateY(8px)}}
+@keyframes rg-stups{25%{transform:translateX(-7px)}55%{transform:translateX(6px)}80%{transform:translateX(-3px)}}
+@keyframes rg-fall{to{transform:translateY(105vh) rotate(var(--r));opacity:.25}}

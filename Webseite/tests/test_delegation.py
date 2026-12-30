@@ -63,24 +63,24 @@ class DelegationTests(unittest.TestCase):
     def test_delegates_cannot_manage_self_owner_peers_or_stronger_accounts(self):
         manager = self.user(sorted(USER_PERMISSIONS | {"view.overview"}))
         peer = self.user(["users.edit"])
-        stronger = self.user(["view.logs"])
+        stronger = self.user(["view.logs.moderation"])
         for target in (manager, self.owner, peer, stronger):
             for patch in ({"display_name": "Geändert"}, {"permissions": []}, {"password": PASSWORD}, {"enabled": False}):
                 with self.subTest(target=target["username"], field=next(iter(patch))), self.assertRaises(AuthorizationError):
                     self.auth.update_user(manager, target["id"], patch, self.record)
         self.assertTrue(self.auth.get("owner")["enabled"])
-        self.assertEqual(self.auth.get(stronger["id"])["permissions"], ["view.logs"])
+        self.assertEqual(self.auth.get(stronger["id"])["permissions"], ["view.logs.moderation"])
 
     def test_delegates_only_grant_their_own_non_management_rights(self):
-        manager = self.user(["users.permissions", "view.overview", "edit.embeds"])
+        manager = self.user(["users.permissions", "view.overview", "edit.embeds.texte"])
         target = self.user([])
-        allowed = self.auth.update_user(manager, target["id"], {"permissions": ["edit.embeds"]})
-        self.assertEqual(allowed["permissions"], ["edit.embeds"])
+        allowed = self.auth.update_user(manager, target["id"], {"permissions": ["edit.embeds.texte"]})
+        self.assertEqual(allowed["permissions"], ["edit.embeds.texte"])
         for requested in (["view.logs"], ["users.permissions"], ["users.create"]):
             with self.subTest(requested=requested), self.assertRaises(AuthorizationError):
                 self.auth.update_user(manager, target["id"], {"permissions": requested})
         capabilities = management_capabilities(manager)
-        self.assertEqual(capabilities["grantable_permissions"], ["edit.embeds", "view.overview"])
+        self.assertEqual(capabilities["grantable_permissions"], ["edit.embeds.texte", "view.overview"])
         self.assertTrue(capabilities["can_permissions"])
         self.assertFalse(capabilities["can_create"])
         # Only Basti may explicitly make another person a manager.
@@ -104,9 +104,10 @@ class DelegationTests(unittest.TestCase):
     def test_new_moderation_rights_are_separate_and_invitation_requires_extra_permission(self):
         for permission in MODERATION_PERMISSIONS:
             user = {"enabled": True, "permissions": [permission]}
-            command = permission.split(".", 1)[1]
-            authorize_action(user, "moderation", {"command": command})
-            authorize_action(user, "moderation", {"action": command})
+            command, _, length = permission.split(".", 1)[1].partition(".")
+            order = {"duration": {"kurz": "10m", "lang": "2h"}[length]} if length else {}
+            authorize_action(user, "moderation", {"command": command, **order})
+            authorize_action(user, "moderation", {"action": command, **order})
             denied = "ban" if command != "ban" else "unban"
             with self.assertRaises(AuthorizationError):
                 authorize_action(user, "moderation", {"command": denied})
@@ -145,7 +146,7 @@ class DelegationTests(unittest.TestCase):
             self.assertIn("roles", moderator)
             self.assertNotIn("events", moderator)
         self.assertIn("channels", guild("moderate.reinvite"))
-        self.assertIn("channels", guild("edit.commands"))
+        self.assertIn("channels", guild("edit.commands.schalten"))
         self.assertIn("roles", guild("view.settings"))
         self.assertNotIn("moderation_history", guild("view.overview"))
 
@@ -154,6 +155,16 @@ class DelegationTests(unittest.TestCase):
             self.assertEqual(validate_preferences({"theme": theme})["theme"], theme)
         with self.assertRaises(ValueError):
             validate_preferences({"theme": "arbitrary"})
+
+    def test_seen_tours_keep_their_order_and_never_share_the_default_list(self):
+        first = validate_preferences({"tours": ["social", "discord", "social"]})
+        self.assertEqual(first["tours"], ["social", "discord"])
+        self.assertEqual(validate_preferences({"theme": "dark"}, first)["tours"], ["social", "discord"])
+        validate_preferences({})["tours"].append("fremd")
+        self.assertEqual(validate_preferences({})["tours"], [])
+        for bad in ("social", None, [None], ["SOCIAL"], ["a b"], ["x"] * 51):
+            with self.assertRaises(ValueError):
+                validate_preferences({"tours": bad})
 
 
 class DelegationHTTPTests(unittest.IsolatedAsyncioTestCase):

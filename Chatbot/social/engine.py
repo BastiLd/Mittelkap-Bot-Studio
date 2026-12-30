@@ -14,7 +14,8 @@ from dataclasses import replace
 
 from . import filters, schema
 from .core import Action, ChatMessage, Heard, StreamInfo
-from .language import CHANGING, TALK, distance, fold, giveaway_details, mentions, plain, read_duration, similar, understand
+from .language import CHANGING, TALK, distance, fold, giveaway_details, mentions, named, plain, read_duration, similar, understand
+from .oversight import Oversight
 
 DEFAULT_PAUSE = 300          # "gib Max eine Pause" without a time
 LONGEST_PAUSE = {"youtube": 24 * 3600}  # YouTube allows one day at most
@@ -26,12 +27,30 @@ SELF_LIMIT, SELF_WINDOW = 15, 30
 VIEWER_LIMIT = 10            # what viewers can cause; the rest stays free for the team and announcements
 GIVE_UP = 86400              # a giveaway waits this long for its chat to come back
 KEYWORD = "!mitmachen"
+SAY_AGAIN = 60               # how often the team hears in the chat that something is switched off
+# What an order or a question needs: (task that must be switched on, bot whose work it is). Without a bot either of them does it:
+# what the streamer has set up himself still works, and whoever is there may always let people back in.
+WORK = {"link": ("links", "jarvis"), "links": ("links", "jarvis"), "befehle": ("befehle", ""), "befehl_neu": ("befehle", ""), "befehl_weg": ("befehle", ""),
+        "pause": ("pausen", "ultron"), "bann": ("bann", "ultron"), "loeschen": ("", "ultron"), "shoutout": ("", "jarvis"),
+        **{f"gewinnspiel_{step}": ("gewinnspiel", "jarvis") for step in ("start", "ende", "neu", "abbruch", "stand")}}
+WHOSE = {"links": "Links schickt nur Jarvis.", "gewinnspiel": "Gewinnspiele macht nur Jarvis.", "shoutout": "Andere Kanäle empfiehlt nur Jarvis.",
+         "pausen": "Pausen gibt nur Ultron.", "bann": "Sperren kann nur Ultron.", "loeschen": "Nachrichten entfernt nur Ultron."}
+TASK_OFF = {"befehle": "Befehle sind gerade ausgeschaltet.", "links": "Links schicken ist gerade ausgeschaltet.", "gewinnspiel": "Gewinnspiele sind gerade ausgeschaltet.",
+            "pausen": "Pausen geben ist gerade ausgeschaltet.", "bann": "Sperren ist gerade ausgeschaltet.", "schutz": "Der Schutz ist gerade ausgeschaltet.",
+            "automatisch": "Automatische Nachrichten sind gerade ausgeschaltet.",
+            "plaudern": "Plaudern ist gerade ausgeschaltet.", "zuruf": "Jarvis und Ultron hören gerade nicht zu, wenn man sie anspricht."}
+CHANGE_IT = "Das änderst du auf der Webseite."  # in the chat; whoever is on the website already hears which page it is
+PAGES = {**dict.fromkeys(TASK_OFF.values(), "Das änderst du auf der Seite „Verbinden“."),
+         TASK_OFF["plaudern"]: "Das änderst du auf der Seite „Was sie sagen“.", TASK_OFF["zuruf"]: "Das änderst du auf der Seite „Was sie sagen“."}
+BOTS_PAGE = "Das änderst du auf der Seite „Verbinden“."
 # Answering another bot could start an endless conversation.
 OTHER_BOTS = {"nightbot", "streamelements", "streamlabs", "moobot", "fossabot", "wizebot", "botrixoficial", "sery_bot", "soundalerts", "streamstickers", "kofistreambot"}
 BUILT_IN = {"befehle": "befehle", "befehl": "befehl", "pause": "pause", "timeout": "pause", "untimeout": "pause_ende", "bann": "bann", "ban": "bann",
             "entbannen": "entbannen", "unban": "entbannen", "erlauben": "erlauben", "permit": "erlauben", "gewinnspiel": "gewinnspiel",
             "giveaway": "gewinnspiel", "ziehen": "ziehen", "stammgast": "stammgast"}
+NEEDS = {"befehl": "befehl_neu", "gewinnspiel": "gewinnspiel_stand", "ziehen": "gewinnspiel_ende"}  # the others are called like their intent
 WHO = {"vip": "VIPs und Moderatoren", "mod": "Moderatoren", "besitzer": "der Besitzer des Kanals"}
+WAIT = "Das ging zu schnell hintereinander. Damit der Chat nicht vollläuft, gibt es darauf nicht jedes Mal eine Antwort. Schreib es gleich noch einmal."
 YES = {fold(w) for w in "ja jo jap jep yes yep genau richtig klar stimmt korrekt mach j jup sicher ok okay oke passt freilich jawohl natürlich eh".split()}
 NO = {fold(w) for w in "nein ne nee nö no na nope falsch abbrechen stopp nicht egal vergiss".split()}
 SMALL_WORDS = {fold(w) for w in "bitte mal der die den das dem ich meine meinte mein doch danke jarvis ultron so ist es und für link oida oide alter digga bro".split()}
@@ -91,14 +110,21 @@ def match_name(typed, names):
     return None, [n for score, n in sorted(near, key=lambda r: -r[0]) if score >= .6][:3]
 
 
+def for_website(why, place="", more=""):
+    """A sentence from Engine._obstacle for somebody who is on the website: with the place and the page."""
+    return f"{why.format(ort=place)}{more} {PAGES.get(why, BOTS_PAGE)}"
+
+
 def listed(names, last="oder"):
     names = [str(n) for n in names]
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + f" {last} " + names[-1] if names else ""
 
 
 class Engine:
-    def __init__(self, store, *, rng=random, clock=time.time):
+    def __init__(self, store, *, rng=random, clock=time.time, explain=False, oversight=None):
         self.store, self.rng, self.clock = store, rng, clock
+        self.oversight = oversight or Oversight()  # Without it nobody has locked or limited anything.
+        self.explain, self.silence = explain, ""  # The test chat wants to know why nobody answers.
         self.connected, self._streams = [], {}
         self._seen, self._history, self._last_message = OrderedDict(), OrderedDict(), OrderedDict()
         self._levels, self._logins = {}, {}
@@ -136,11 +162,55 @@ class Engine:
                     self.store.set_regular(platform, viewer["user_id"], True)
         self.store.set_meta("stammgast_ab", needed)
 
+    # --- who does what where ------------------------------------------------------------
+    def _on(self, platform, persona):
+        return self.settings["bots"][platform][persona]
+
+    def _voice(self, platform, persona="jarvis"):
+        return schema.voice(self.settings, platform, persona)
+
+    def _guards(self, platform):
+        """Whether Ultron looks at the messages on this platform."""
+        return self.settings["aufgaben"]["schutz"] and self._on(platform, "ultron")
+
+    def _hosts(self, platform):
+        """Whether a giveaway can take place on this platform."""
+        return self.settings["aufgaben"]["gewinnspiel"] and self._on(platform, "jarvis")
+
+    def _obstacle(self, intent, platform):
+        """Why nobody does this on the platform, or "". "{ort}" stands for "hier" or "auf YouTube"."""
+        task, owner = WORK.get(intent, ("", ""))
+        if task and not self.settings["aufgaben"][task]:
+            return TASK_OFF[task]
+        if not self._voice(platform):
+            return "Jarvis und Ultron sind {ort} ausgeschaltet."
+        return f"{WHOSE[task or intent]} Er ist {{ort}} ausgeschaltet." if owner and not self._on(platform, owner) else ""
+
+    def _nothing(self, why=""):
+        """No answer. The first reason counts, the test chat on the website shows it."""
+        self.silence = self.silence or why
+        return []
+
+    def _refuse(self, message, why, persona="jarvis", platform=""):
+        """Something is switched off. The team hears that once in a while, viewers hear nothing."""
+        place = f"auf {schema.PLATFORMS[platform or message.platform]}"
+        self._nothing(for_website(why, place))
+        if not (self._boss(message) or schema.level_at_least(message.level, "mod")) or not self._free(("aus", message.platform, why), SAY_AGAIN):
+            return []
+        return self._reply(message, persona, f"{why.format(ort=place if platform else 'hier')} {CHANGE_IT}")
+
+    def _log(self, platform, kind, text, *, persona="", user=""):
+        """Nobody appears in the log of a platform where he is switched off."""
+        places = [platform] if platform else schema.PLATFORMS
+        if persona and not any(self._on(p, persona) for p in places):
+            persona = max(self._voice(p) for p in places)  # the other one, or nobody
+        self.store.log(platform, kind, text, persona=persona, user=user)
+
     # --- incoming messages ------------------------------------------------------------
     def handle(self, message: ChatMessage, stream: StreamInfo | None = None) -> list[Action]:
         """What follows from one chat message. Never raises because of what somebody wrote."""
         stream = stream or self._streams.get(message.platform) or StreamInfo()
-        self._streams[message.platform] = stream
+        self._streams[message.platform], self.silence = stream, ""
         if message.message_id:
             key = (message.platform, message.message_id)
             if key in self._seen:
@@ -165,6 +235,8 @@ class Engine:
         history = self._history.get(person) or deque(maxlen=20)
         self._remember(self._history, person, history, 3000)
         try:
+            if not self._voice(message.platform):  # Both are off: the website still shows the chat, that is all.
+                return self._nothing(for_website(self._obstacle("", message.platform), f"auf {schema.PLATFORMS[message.platform]}"))
             punished = self._protect(message, history, chat_id)
             return self._react(message, stream, chat_id) if punished is None else punished
         finally:
@@ -209,7 +281,8 @@ class Engine:
     # --- protection ---------------------------------------------------------------------
     def _protect(self, message, history, chat_id):
         """None if the message is fine, else what happens to it."""
-        if not self.settings["aktiv"]:
+        guarded = self._guards(message.platform)
+        if not self.settings["aktiv"] or not (guarded or self.explain):
             return None
         skip, own = [], [link["url"] for link in self.links]
         permit = next((key for key in ((message.platform, message.name.casefold()), (message.platform, message.login.casefold())) if self._permits.get(key, 0) > self.clock()), None)
@@ -217,21 +290,26 @@ class Engine:
             del self._permits[permit]
             skip.append("links")
         giveaway = self.store.giveaway()
-        if giveaway and self._enters(message.text, giveaway["keyword"]):
+        if giveaway and self._takes_place(giveaway, message.platform) and self._enters(message.text, giveaway["keyword"]):
             skip.append("wiederholung")
         broken = filters.check(message, self.settings, history, skip=skip, own_links=own)
-        if not broken:
+        if broken and not guarded:
+            off = TASK_OFF["schutz"] if self._on(message.platform, "ultron") else "Ultron ist {ort} ausgeschaltet."
+            self._nothing(for_website(off, f"auf {schema.PLATFORMS[message.platform]}", f" Sonst hätte Ultron diese Nachricht entfernt ({broken[1]})."))
+        if not broken or not guarded:
             return None
         rule, reason = broken
         person = {"platform": message.platform, "user_id": message.user_id, "name": message.name}
         steps = self.settings["schutz"][rule]["stufen"]
         seconds = steps[min(self.store.strike(message.platform, message.user_id, rule), len(steps)) - 1]
+        if not self.settings["aufgaben"]["pausen"]:
+            seconds = 0  # Then the message only disappears.
         actions = [Action("delete", message.platform, "ultron", user_id=message.user_id, user_name=message.name, reason=reason,
                           message_id=message.message_id, actor="Automatik")] if message.message_id else []
         if seconds:
             actions += self._pause(person, seconds, reason, "Automatik")
         else:
-            self.store.log(message.platform, "schutz", f"Nachricht von {message.name} entfernt: {reason}.", persona="ultron", user=message.name)
+            self._log(message.platform, "schutz", f"Nachricht von {message.name} entfernt: {reason}.", persona="ultron", user=message.name)
             actions += self._announce("geloescht", [message.platform], needs_success=bool(actions), by_viewer=True, user=message.name, grund=reason)
         self.store.note_chat(chat_id, f"entfernt: {reason}" + (f", {schema.duration_text(seconds)} Pause" if seconds else ""))
         return actions
@@ -298,7 +376,10 @@ class Engine:
         giveaway = self.store.giveaway()
         if not giveaway or giveaway["ends"] <= self.clock() or not self._enters(message.text, giveaway["keyword"]):
             return None
-        if giveaway["platforms"] and message.platform not in giveaway["platforms"]:
+        if not self._takes_place(giveaway, message.platform):
+            obstacle = self._obstacle("gewinnspiel_stand", message.platform)
+            self._nothing(f"Hier kann man beim Gewinnspiel nicht mitmachen. {for_website(obstacle, 'auf ' + schema.PLATFORMS[message.platform])}" if obstacle
+                          else f"Dieses Gewinnspiel gibt es nur auf {listed([schema.PLATFORMS[p] for p in giveaway['platforms']], 'und')}.")
             return None
         if not schema.level_at_least(message.level, giveaway["level"]):
             self.store.note_chat(chat_id, "darf beim Gewinnspiel nicht mitmachen")
@@ -306,6 +387,9 @@ class Engine:
         if self.store.enter_giveaway(giveaway["id"], message.platform, message.user_id, message.name):
             self.store.note_chat(chat_id, "macht beim Gewinnspiel mit")
         return []
+
+    def _takes_place(self, giveaway, platform):
+        return self._hosts(platform) and (not giveaway["platforms"] or platform in giveaway["platforms"])
 
     # --- open questions ------------------------------------------------------------------------
     def _ask(self, message, persona, text, heard, options, kind="person"):
@@ -333,7 +417,8 @@ class Engine:
         if not picked:
             return self._reply(message, heard.persona, "Gut, dann mache ich nichts.") if core and len(words) <= 3 and core[0] in NO else None
         if kind == "link":
-            return self._send_links(message, heard.persona, [picked])
+            obstacle = self._obstacle("link", message.platform)  # It may have been switched off since the question.
+            return self._refuse(message, obstacle, heard.persona) if obstacle else self._send_links(message, heard.persona, [picked])
         if not self._boss(message):
             return []
         heard.target = picked
@@ -344,21 +429,27 @@ class Engine:
     # --- commands with "!" ----------------------------------------------------------------------
     def _command(self, message, stream, name, args):
         command, built_in = self._by_name.get(name), BUILT_IN.get(name)
-        if command and command["platforms"] and message.platform not in command["platforms"]:
-            return []
         if not command and not built_in:
             name = self._close_command(name)
             command, built_in = self._by_name.get(name), BUILT_IN.get(name)
+        if command and command["platforms"] and message.platform not in command["platforms"]:
+            return self._nothing(f"Diesen Befehl gibt es nur auf {listed([schema.PLATFORMS[p] for p in command['platforms']], 'und')}.")
         if command:
+            if not self.settings["aufgaben"]["befehle"]:
+                return self._nothing(for_website(TASK_OFF["befehle"]))
             return self._custom(message, stream, command, args)
-        if not built_in or self._sleeps(message, stream):
+        if not built_in:
+            return self._nothing("Diesen Befehl gibt es nicht.")
+        if self._sleeps(message, stream):
             return []
+        if obstacle := self._obstacle(NEEDS.get(built_in, built_in), message.platform):
+            return self._refuse(message, obstacle)
         if built_in == "befehle" or (built_in == "gewinnspiel" and (not args or not self._boss(message))):
             if not self._boss(message) and not self._free(("befehl", built_in, message.platform), 15):
-                return []
+                return self._nothing(WAIT)
             return self._list_commands(message) if built_in == "befehle" else self._giveaway_state(message, "jarvis")
-        if not self._boss(message):
-            return []  # Not a word: otherwise everybody could make the bot talk.
+        if not self._boss(message):  # Not a word: otherwise everybody could make the bot talk.
+            return self._nothing(f"Das {self._allowed()}.")
         return getattr(self, "_do_" + built_in)(message, stream, args)
 
     def _close_command(self, name):
@@ -371,11 +462,13 @@ class Engine:
 
     def _custom(self, message, stream, command, args):
         team = schema.level_at_least(message.level, "mod")
-        if not schema.level_at_least(message.level, command["level"]) or self._sleeps(message, stream):
+        if not schema.level_at_least(message.level, command["level"]):
+            return self._nothing(f"Diesen Befehl dürfen nicht alle benutzen. Eingestellt ist: {schema.LEVEL_LABELS[command['level']]}.")
+        if self._sleeps(message, stream):
             return []
         key = ("eigen", command["id"], message.platform)
         if not team and self.clock() - self._used.get(key, -1e12) < command["cooldown"]:
-            return []
+            return self._nothing(WAIT)
         self._used[key] = self.clock()
         template = command["reply"]
         problem = self._missing(template, stream, args)
@@ -472,20 +565,31 @@ class Engine:
         if not heard or self._sleeps(message, stream):
             return []
         boss, orders, chatty = self._boss(message), self.settings["zuruf_aktiv"], self.settings["plaudern_aktiv"]
-        if heard.intent in CHANGING:
-            if boss:
-                return self._order(message, stream, heard) if orders else []
-            if orders and chatty and self._free(("nein", message.platform), 30):
-                who = WHO[self.settings["zuruf_stufe"]]
-                return self._reply(message, heard.persona, f"Netter Versuch. Das {'darf' if who.startswith('der') else 'dürfen'} hier nur {who}." if heard.persona == "ultron" else f"Das {'darf' if who.startswith('der') else 'dürfen'} hier nur {who}. Bei Fragen helfe ich dir gern.")
-            return []
-        if heard.intent == "unklar":
-            return self._not_understood(message, heard) if boss and orders else []
-        if not chatty and (heard.intent in TALK or not (boss and orders)):
-            return []
-        if not boss and not (self._free(("frage", message.platform, heard.intent), 10) and self._free(("frage", message.platform, message.user_id), 5)):
-            return []
+        intent, platform = heard.intent, message.platform
+        if not (orders if intent in CHANGING or intent == "unklar" else chatty or intent not in TALK and boss and orders):
+            return self._nothing(for_website(TASK_OFF["plaudern" if orders else "zuruf"]))
+        if not self._on(platform, heard.persona):
+            other = self._voice(platform)
+            if intent not in {"hallo", "danke"} or other not in named(message.text):  # "hallo Jarvis und Ultron"
+                return self._refuse(message, f"{schema.PERSONAS[heard.persona]} ist {{ort}} ausgeschaltet.", other)
+            heard.persona = other
+        if intent in CHANGING and boss:
+            return self._order(message, stream, heard)
+        if intent == "unklar":
+            return self._not_understood(message, heard) if boss else []
+        if obstacle := self._obstacle(intent, platform):
+            return self._refuse(message, obstacle, heard.persona)
+        if intent in CHANGING:
+            if chatty and self._free(("nein", platform), 30):
+                return self._reply(message, heard.persona, f"Netter Versuch. Das {self._allowed('hier ')}." if heard.persona == "ultron" else f"Das {self._allowed('hier ')}. Bei Fragen helfe ich dir gern.")
+            return self._nothing(f"Das {self._allowed()}.")
+        if not boss and not (self._free(("frage", platform, intent), 10) and self._free(("frage", platform, message.user_id), 5)):
+            return self._nothing(WAIT)
         return self._chat(message, stream, heard)
+
+    def _allowed(self, here=""):
+        who = WHO[self.settings["zuruf_stufe"]]
+        return f"{'darf' if who.startswith('der') else 'dürfen'} {here}nur {who}"
 
     def _not_understood(self, message, heard):
         why = heard.extra.get("warum")
@@ -501,8 +605,15 @@ class Engine:
             return self._reply(message, heard.persona, "Titel und Spiel kann ich nicht ändern. Das stellst du bei Twitch oder YouTube ein.")
         if why == "ruhe":
             return self._reply(message, heard.persona, "Ausschalten kannst du uns auf der Webseite, ganz unten in der Übersicht.")
-        example = "Ultron, gib @Name 5 Minuten Pause." if heard.persona == "ultron" else "Jarvis, schick meinen Link."
+        example = self._example(message.platform, heard.persona)
         return self._reply(message, heard.persona, f"Das habe ich nicht verstanden. Sag zum Beispiel: {example} Oder frag mich: Was kannst du?")
+
+    def _example(self, platform, persona):
+        """Something this bot really does here."""
+        works = lambda intent: not self._obstacle(intent, platform)
+        if persona == "ultron":
+            return "Ultron, gib @Name 5 Minuten Pause." if works("pause") else "Ultron, lösch die Nachricht von @Name."
+        return "Jarvis, schick meinen Link." if works("link") else "Jarvis, starte ein Gewinnspiel für einen Skin." if works("gewinnspiel_start") else "Jarvis, wie lange läuft der Stream?"
 
     def _called(self, name):
         """A name that is an address or a forbidden word is not repeated in small talk."""
@@ -537,11 +648,17 @@ class Engine:
             if heard.extra.get("lob"):
                 return reply("Danke. Ich tue nur meine Arbeit.", "Das höre ich nicht oft. Danke.") if dry else reply("Danke, das freut mich!", "Oh, danke dir!")
             return reply("Kein Problem. Ordnung muss sein.", "Gern. Weitermachen.") if dry else reply("Gern geschehen!", "Immer gern!", f"Gern, {name}!")
+        works = lambda intent: not self._obstacle(intent, message.platform)
         if heard.intent == "wer_bist_du":
-            return reply("Ich bin Ultron. Ich achte darauf, dass es hier im Chat nett bleibt.") if dry else reply("Ich bin Jarvis. Ich helfe hier im Chat mit Links, Gewinnspielen und Antworten.")
+            helps = [word for word, needed in (("Links", "link"), ("Gewinnspielen", "gewinnspiel_start"), ("Antworten", "")) if works(needed)]
+            return reply("Ich bin Ultron. Ich achte darauf, dass es hier im Chat nett bleibt.") if dry else reply(f"Ich bin Jarvis. Ich helfe hier im Chat mit {listed(helps, 'und')}.")
         if heard.intent == "was_kannst_du":
-            return (reply("Ich gebe Pausen, entferne Nachrichten und passe auf Links auf. Zum Beispiel: Ultron, gib @Name 5 Minuten Pause.") if dry
-                    else reply("Ich schicke Links, starte Gewinnspiele und beantworte Fragen. Zum Beispiel: Jarvis, schick den Link. Alle Befehle: !befehle".replace("!", self.settings["befehlszeichen"])))
+            example = self._example(message.platform, persona).replace("meinen", "den")
+            if dry:
+                does = ["gebe Pausen"] * works("pause") + ["entferne Nachrichten"] + ["passe auf Links auf"] * bool(self._guards(message.platform))
+                return reply(f"Ich {listed(does, 'und')}. Zum Beispiel: {example}")
+            does = ["schicke Links"] * works("link") + ["starte Gewinnspiele"] * works("gewinnspiel_start") + ["beantworte Fragen"]
+            return reply(f"Ich {listed(does, 'und')}. Zum Beispiel: {example}" + (f" Alle Befehle: {self.settings['befehlszeichen']}befehle" if works("befehle") else ""))
         if heard.intent == "witz":
             return reply(*JOKES)
         if heard.extra.get("gruss") == "nacht":
@@ -581,7 +698,7 @@ class Engine:
             text = f"{_capital(link['name'])}: {link['url']}" if len(links) > 1 or not link["main"] else f"Hier ist der Link: {link['url']}"
             result += self._say(message.platform, persona, text if len(text) <= limit else link["url"] if len(link["url"]) <= limit else "Der Link ist zu lang für diesen Chat.",
                                 by_viewer=not schema.level_at_least(message.level, "mod"))
-        self.store.log(message.platform, "link", f"{message.name} wollte den Link {listed(names, 'und')}.", persona=persona, user=message.name)
+        self._log(message.platform, "link", f"{message.name} wollte den Link {listed(names, 'und')}.", persona=persona, user=message.name)
         return result
 
     def _list_commands(self, message):
@@ -593,8 +710,12 @@ class Engine:
     def _order(self, message, stream, heard):
         """Somebody who is allowed to wants something changed."""
         kind = heard.intent
+        if obstacle := self._obstacle(kind, message.platform):
+            return self._refuse(message, obstacle, heard.persona)
+        if no := self.oversight.refusal(kind):
+            return self._reply(message, heard.persona, no)
         if kind == "sagen":
-            self.store.log(message.platform, "ansage", f"{message.name} ließ schreiben: {heard.text}", persona=heard.persona, user=message.name)
+            self._log(message.platform, "ansage", f"{message.name} ließ schreiben: {heard.text}", persona=heard.persona, user=message.name)
             return self._say(message.platform, heard.persona, inserted(heard.text), free=True, actor=message.name)
         if kind.startswith("gewinnspiel_"):
             return self._order_giveaway(message, heard)
@@ -607,32 +728,43 @@ class Engine:
             if question is not None:
                 return question
             if pause:
-                return self._unpause(pause, message.name)
+                elsewhere = self._obstacle(kind, pause["platform"])
+                return self._refuse(message, elsewhere, heard.persona, pause["platform"]) if elsewhere else self._ordered(message, self._unpause(pause, message.name))
         person, question = self._who(message, heard)
         if question is not None:
             return question
+        if elsewhere := self._obstacle(kind, person["platform"]):  # The owner can reach over to the other chat.
+            return self._refuse(message, elsewhere, heard.persona, person["platform"])
         if kind in {"pause", "bann", "loeschen"} and (shield := self._shield(person)):
             return self._reply(message, "ultron", shield)
         if kind == "pause":
             running = self._pause_of(person["platform"], person["user_id"]) if heard.extra.get("dazu") else None
             more = max(0, round(running["ends"] - self.clock())) if running else 0
-            return self._pause(person, (heard.seconds or DEFAULT_PAUSE) + more, heard.reason, message.name)
+            return self._ordered(message, self._pause(person, (heard.seconds or DEFAULT_PAUSE) + more, heard.reason, message.name))
         if kind == "bann":
-            return self._ban(person, heard.reason, message.name)
+            return self._ordered(message, self._ban(person, heard.reason, message.name))
         if kind == "entbannen":
-            return self._unban(person, message.name)
+            return self._ordered(message, self._unban(person, message.name))
         if kind == "pause_ende":  # A pause we know nothing about, for example from before the start.
-            return self._unpause({**person, "id": 0}, message.name)
+            return self._ordered(message, self._unpause({**person, "id": 0}, message.name))
         if kind == "loeschen":
             return self._remove(message, person, heard.reason)
         if kind == "erlauben":
+            if not self._guards(person["platform"]):
+                return self._reply(message, "jarvis", "Das ist gerade nicht nötig. Der Schutz ist hier aus, also darf jeder Links schicken.")
             self._permits[(person["platform"], person["name"].casefold())] = self.clock() + PERMIT_SECONDS
-            self.store.log(person["platform"], "erlaubt", f"{message.name} hat {person['name']} einen Link erlaubt.", persona="jarvis", user=person["name"])
+            self._log(person["platform"], "erlaubt", f"{message.name} hat {person['name']} einen Link erlaubt.", persona="jarvis", user=person["name"])
             return self._say(person["platform"], "jarvis", f"@{person['name']}, du darfst jetzt {PERMIT_SECONDS} Sekunden lang einen Link schicken.")
-        on = kind == "stammgast"
+        on, before = kind == "stammgast", self.store.is_regular(person["platform"], person["user_id"])
         self.store.set_regular(person["platform"], person["user_id"], on)
-        self.store.log(person["platform"], "stammgast", f"{person['name']} ist jetzt {'' if on else 'kein '}Stammgast{'' if on else ' mehr'} ({message.name}).", persona="jarvis", user=person["name"])
+        self.oversight.regular_changed(message, person, before, on)
+        self._log(person["platform"], "stammgast", f"{person['name']} ist jetzt {'' if on else 'kein '}Stammgast{'' if on else ' mehr'} ({message.name}).", persona="jarvis", user=person["name"])
         return self._say(message.platform, "jarvis", f"@{person['name']} ist jetzt Stammgast!" if on else f"{person['name']} ist kein Stammgast mehr.")
+
+    def _ordered(self, message, actions):
+        """Ordered in the chat, so the owner finds it in his history. The first action is the order itself."""
+        self.oversight.ordered(message, actions[0])
+        return actions
 
     def _find(self, platform, typed):
         """(person, suggestions, note). A person only for the exact name or one very close match."""
@@ -727,7 +859,7 @@ class Engine:
         row = self.store.add_pause(platform, person["user_id"], person["name"], seconds, reason, actor)
         self._own_pauses.append((platform, person["user_id"], seconds, self.clock()))
         length = schema.duration_text(seconds)
-        self.store.log(platform, "pause", f"{person['name']} hat {length} Pause bekommen ({actor}).{f' Grund: {reason}' if reason else ''}", persona=persona, user=person["name"])
+        self._log(platform, "pause", f"{person['name']} hat {length} Pause bekommen ({actor}).{f' Grund: {reason}' if reason else ''}", persona=persona, user=person["name"])
         actions = [Action("pause", platform, persona, user_id=person["user_id"], user_name=person["name"], seconds=seconds, reason=reason, actor=actor, pause_id=row)]
         if seconds >= QUIET_BELOW:
             actions += self._announce("pause_start", [platform], needs_success=True, by_viewer=actor == "Automatik", user=person["name"], dauer=length, grund=reason)
@@ -736,8 +868,8 @@ class Engine:
     def _unpause(self, pause, actor):
         if pause["id"]:
             self.store.finish_pause(pause["id"], "aufgehoben")
-        self.store.log(pause["platform"], "pause_ende", f"Die Pause von {pause['name']} wurde aufgehoben ({actor}).", persona="jarvis", user=pause["name"])
-        return [Action("unpause", pause["platform"], "jarvis", user_id=pause["user_id"], user_name=pause["name"], actor=actor, pause_id=pause["id"]),
+        self._log(pause["platform"], "pause_ende", f"Die Pause von {pause['name']} wurde aufgehoben ({actor}).", persona="jarvis", user=pause["name"])
+        return [Action("unpause", pause["platform"], self._voice(pause["platform"]), user_id=pause["user_id"], user_name=pause["name"], actor=actor, pause_id=pause["id"]),
                 *self._announce("pause_aufgehoben", [pause["platform"]], needs_success=True, user=pause["name"])]
 
     def _ban(self, person, reason, actor):
@@ -745,13 +877,13 @@ class Engine:
         for pause in self.store.running_pauses():
             if (pause["platform"], pause["user_id"]) == (platform, person["user_id"]):
                 self.store.finish_pause(pause["id"], "ersetzt")
-        self.store.log(platform, "bann", f"{person['name']} wurde gebannt ({actor}).{f' Grund: {reason}' if reason else ''}", persona="ultron", user=person["name"])
+        self._log(platform, "bann", f"{person['name']} wurde gebannt ({actor}).{f' Grund: {reason}' if reason else ''}", persona="ultron", user=person["name"])
         return [Action("ban", platform, "ultron", user_id=person["user_id"], user_name=person["name"], reason=reason, actor=actor),
                 *self._announce("bann", [platform], needs_success=True, user=person["name"], grund=reason)]
 
     def _unban(self, person, actor):
-        self.store.log(person["platform"], "entbannt", f"Der Bann von {person['name']} wurde aufgehoben ({actor}).", persona="jarvis", user=person["name"])
-        return [Action("unban", person["platform"], "jarvis", user_id=person["user_id"], user_name=person["name"], actor=actor),
+        self._log(person["platform"], "entbannt", f"Der Bann von {person['name']} wurde aufgehoben ({actor}).", persona="jarvis", user=person["name"])
+        return [Action("unban", person["platform"], self._voice(person["platform"]), user_id=person["user_id"], user_name=person["name"], actor=actor),
                 *self._announce("entbannt", [person["platform"]], needs_success=True, user=person["name"])]
 
     def _remove(self, message, person, reason):
@@ -759,7 +891,7 @@ class Engine:
         if not last:
             return self._reply(message, "ultron", f"Von {person['name']} habe ich gerade keine Nachricht, die ich entfernen kann.")
         reason = inserted(reason) or "Entscheidung vom Team"
-        self.store.log(person["platform"], "schutz", f"Nachricht von {person['name']} entfernt ({message.name}).", persona="ultron", user=person["name"])
+        self._log(person["platform"], "schutz", f"Nachricht von {person['name']} entfernt ({message.name}).", persona="ultron", user=person["name"])
         return [Action("delete", person["platform"], "ultron", user_id=person["user_id"], user_name=person["name"], reason=reason, message_id=last, actor=message.name),
                 *self._announce("geloescht", [person["platform"]], needs_success=True, user=person["name"], grund=reason)]
 
@@ -784,9 +916,9 @@ class Engine:
         reason, actor = inserted(reason or "")[:150], plain(actor or "", 100)
         self.store.add_pause(platform, user_id, name, seconds, reason, actor or "Moderation")
         length = schema.duration_text(seconds)
-        self.store.log(platform, "pause", f"{name} hat {length} Pause bekommen ({actor or 'Moderation'}).{f' Grund: {reason}' if reason else ''}", persona="ultron", user=name)
-        if seconds < QUIET_BELOW or not self.settings["aktiv"]:
-            return []
+        self._log(platform, "pause", f"{name} hat {length} Pause bekommen ({actor or 'Moderation'}).{f' Grund: {reason}' if reason else ''}", persona="ultron", user=name)
+        if seconds < QUIET_BELOW or not self.settings["aktiv"] or self._obstacle("pause", platform):
+            return []  # Telling the start of a pause is Ultron's work. The end is told in any case.
         return self._announce("pause_start", [platform], user=name, dauer=length, grund=reason)
 
     def unpause_seen(self, platform, user_id, name=""):
@@ -794,7 +926,7 @@ class Engine:
         pause = next((p for p in self.store.running_pauses() if (p["platform"], p["user_id"]) == (platform, user_id)), None)
         if not pause or not self.store.finish_pause(pause["id"], "aufgehoben"):
             return []
-        self.store.log(platform, "pause_ende", f"Die Pause von {pause['name']} wurde aufgehoben.", persona="jarvis", user=pause["name"])
+        self._log(platform, "pause_ende", f"Die Pause von {pause['name']} wurde aufgehoben.", persona="jarvis", user=pause["name"])
         if pause["seconds"] < QUIET_BELOW or not self.settings["aktiv"]:
             return []
         return self._announce("pause_aufgehoben", [platform], user=pause["name"])
@@ -804,6 +936,7 @@ class Engine:
 
         Returns a short notice for the chat if a person gave the order. text: the reason in plain German, if known.
         """
+        self.oversight.failed(action)
         if action.kind == "pause" and action.pause_id:
             if self.store.finish_pause(action.pause_id, "fehler"):  # The pause it should have replaced goes on.
                 self._resume(next((p for p in self.store.pauses(500) if p["id"] < action.pause_id and p["status"] == "ersetzt"
@@ -816,7 +949,7 @@ class Engine:
         if not what:
             return []
         notice = f"{what} hat nicht geklappt.{' ' + text if text else ''}"
-        self.store.log(action.platform, "fehler", notice, persona=action.persona, user=action.user_name)
+        self._log(action.platform, "fehler", notice, persona=action.persona, user=action.user_name)
         return [] if action.kind == "say" or action.actor in {"", "Automatik"} else self._say(action.platform, action.persona, notice)
 
     # --- shoutout, own commands --------------------------------------------------------------------------------------
@@ -828,17 +961,21 @@ class Engine:
             return self._ask(message, "jarvis", f"Meinst du {listed(['@' + n for n in near])}?", heard, near)
         name = re.sub(r"[^\w.\-]", "", person["name"] if person else heard.target)
         url = f"https://twitch.tv/{name.lower()}" if message.platform == "twitch" else f"https://www.youtube.com/@{name}"
-        self.store.log(message.platform, "shoutout", f"{message.name} hat auf {name} hingewiesen.", persona="jarvis", user=name)
+        self._log(message.platform, "shoutout", f"{message.name} hat auf {name} hingewiesen.", persona="jarvis", user=name)
         return [*self._announce("shoutout", [message.platform], ziel=name, url=url, user=message.name),
                 Action("shoutout", message.platform, "jarvis", user_id=person["user_id"] if person else "", user_name=name, actor=message.name)]
 
     def _order_command(self, message, heard):
         name, sign = heard.keyword.lstrip("!"), self.settings["befehlszeichen"]
         old = next((c for c in self.store.commands() if name in (c["name"], *c["aliases"])), None)
+        if old and (no := self.oversight.refusal(heard.intent, old["id"], sign + old["name"])):
+            return self._reply(message, "jarvis", no)
+        before = self.store.command_row(old["id"]) if old else None
         if heard.intent == "befehl_weg":
             if not old:
                 return self._reply(message, "jarvis", f"Den Befehl {sign}{inserted(name)} gibt es nicht." if name else "Welchen Befehl? Sag zum Beispiel: Jarvis, lösch den Befehl !discord.")
             self.store.delete("commands", old["id"])
+            self.oversight.command_changed(message, old["id"], before, None, sign)
             done = f"Den Befehl {sign}{old['name']} gibt es nicht mehr."
         else:
             if not name or not heard.text:
@@ -847,57 +984,68 @@ class Engine:
                 return self._reply(message, "jarvis", f"Den Befehl {sign}{old['name']} gibt es schon. Sag „ändere den Befehl !{old['name']}“, wenn ich ihn ändern soll.")
             base = {k: v for k, v in old.items() if k not in {"id", "uses"}} if old else {"name": name, "aliases": [], "persona": heard.persona, "level": "alle", "cooldown": 10}
             saved = self.store.save_command({**base, "reply": heard.text}, old["id"] if old else None)
+            self.oversight.command_changed(message, saved["id"], before, self.store.command_row(saved["id"]), sign)
             done = f"Der Befehl {sign}{saved['name']} ist {'geändert' if old else 'fertig'}. Probier ihn gleich aus."
         self.reload()
-        self.store.log(message.platform, "befehl", f"{message.name}: {done}", persona="jarvis", user=message.name)
+        self._log(message.platform, "befehl", f"{message.name}: {done}", persona="jarvis", user=message.name)
         return self._reply(message, "jarvis", done)
 
     # --- giveaways --------------------------------------------------------------------------------------------------------
     def _order_giveaway(self, message, heard):
         running, kind = self.store.giveaway(), heard.intent
+        def noted(actions, identity=None):
+            """Only what really happened gets this far: everything else has already ended with a sentence."""
+            self.oversight.giveaway_changed(message, kind, self.store.giveaway(identity))
+            return actions
         if kind == "gewinnspiel_start":
             if running:
                 return self._giveaway_state(message, "jarvis")
             if not heard.text:
                 return self._reply(message, "jarvis", "Was gibt es zu gewinnen? Sag zum Beispiel: Jarvis, starte ein Gewinnspiel für einen Steam-Key, 5 Minuten.")
-            return self._start_giveaway({"prize": heard.text, "keyword": heard.keyword[:25] or KEYWORD, "minutes": max(1, min(1440, round((heard.seconds or 300) / 60))),
-                                         "winners": heard.winners, "level": "alle", "platforms": []}, message.name, message.platform)
+            return noted(self._start_giveaway({"prize": heard.text, "keyword": heard.keyword[:25] or KEYWORD, "minutes": max(1, min(1440, round((heard.seconds or 300) / 60))),
+                                               "winners": heard.winners, "level": "alle", "platforms": []}, message.name, message.platform))
         ended = next((g for g in self.store.giveaways() if g["status"] == "beendet"), None)
         if kind == "gewinnspiel_neu":
             if running:
                 return self._reply(message, "jarvis", "Das Gewinnspiel läuft noch. Sag „zieh den Gewinner“, dann beende ich es.")
             if not ended:
                 return self._reply(message, "jarvis", "Es gab noch kein Gewinnspiel.")
-            return self._draw(ended["id"], message.name, again=True, also=message.platform)
+            return noted(self._draw(ended["id"], message.name, again=True, also=message.platform), ended["id"])
         if not running:
             hint = " Für einen neuen Gewinner sag: Jarvis, zieh nochmal." if ended and self.clock() - ended["ends"] < 3600 else ""
             return self._reply(message, "jarvis", "Es läuft gerade kein Gewinnspiel." + hint)
         if kind == "gewinnspiel_abbruch":
-            return self._cancel_giveaway(running, message.name, message.platform)
-        return self._draw(running["id"], message.name, also=message.platform)
+            return noted(self._cancel_giveaway(running, message.name, message.platform), running["id"])
+        return noted(self._draw(running["id"], message.name, also=message.platform), running["id"])
 
     def _start_giveaway(self, data, actor, also=""):
         giveaway = self.store.start_giveaway({**data, "prize": inserted(data["prize"])}, actor)
-        self.store.log(also, "gewinnspiel", f"{actor} hat ein Gewinnspiel gestartet: {giveaway['prize']}.", persona="jarvis", user=actor)
+        self._log(also, "gewinnspiel", f"{actor} hat ein Gewinnspiel gestartet: {giveaway['prize']}.", persona="jarvis", user=actor)
         if not self._announces("gewinnspiel_start"):
             return []
         own, usual = (table["ansagen"]["gewinnspiel_start"] for table in (self.settings, schema.DEFAULT_SETTINGS))
         values = {"stichwort": giveaway["keyword"], "dauer": schema.duration_text(giveaway["minutes"] * 60)}
         more, actions = f" Es gewinnen {giveaway['winners']} Leute." if giveaway["winners"] > 1 else "", []
-        for p in self._targets(giveaway["platforms"], also):
+        for p in self._stages(giveaway, also):
             text = self._with_prize(own, p, giveaway["prize"], **values) or self._with_prize(usual, p, giveaway["prize"], **values)
             actions += self._say(p, "jarvis", text + more if len(text + more) <= self._room_for_text(p) else text, important=True)
         return actions
 
+    def _stages(self, giveaway, also="", *, ending=False):
+        """Where people hear about a giveaway. Whoever has entered also hears the end if Jarvis was switched off meanwhile."""
+        entered = {e["platform"] for e in self.store.entries(giveaway["id"])} if ending else set()
+        return [p for p in self._targets(giveaway["platforms"], also) if self._hosts(p) or p in entered and self._voice(p)]
+
     def _cancel_giveaway(self, giveaway, actor, also=""):
+        places = self._stages(giveaway, also, ending=True)
         self.store.cancel_giveaway(giveaway["id"])
-        self.store.log(also, "gewinnspiel", f"{actor} hat das Gewinnspiel abgebrochen.", persona="jarvis", user=actor)
-        return [a for p in self._targets(giveaway["platforms"], also) for a in self._say(p, "jarvis", "Das Gewinnspiel wurde abgebrochen. Es gibt keinen Gewinner.", important=True)]
+        self._log(also, "gewinnspiel", f"{actor} hat das Gewinnspiel abgebrochen.", persona="jarvis", user=actor)
+        return [a for p in places for a in self._say(p, "jarvis", "Das Gewinnspiel wurde abgebrochen. Es gibt keinen Gewinner.", important=True)]
 
     def _draw(self, identity, actor, *, again=False, also=""):
         giveaway, winners = self.store.draw_giveaway(identity, self.rng, again=again)
-        places = self._targets(giveaway["platforms"], also)
-        self.store.log(also, "gewinnspiel", f"Gewonnen: {', '.join(w['name'] for w in winners) or 'niemand'} ({giveaway['prize']}).", persona="jarvis", user=actor)
+        places = self._stages(giveaway, also, ending=True)
+        self._log(also, "gewinnspiel", f"Gewonnen: {', '.join(w['name'] for w in winners) or 'niemand'} ({giveaway['prize']}).", persona="jarvis", user=actor)
         if not winners:
             return self._announce("gewinnspiel_leer", places, important=True, preis=giveaway["prize"])
         if not self._announces("gewinnspiel_ende"):
@@ -937,6 +1085,7 @@ class Engine:
         self._streams.update(stream_by_platform)
         self.connected = [p for p in schema.PLATFORMS if p in connected]
         actions = []
+        self.oversight.tick()
         for _ in range(len(self._later)):
             when, platform, persona, text = self._later.popleft()
             if self.settings["aktiv"] and self.clock() - when < LATE:
@@ -945,8 +1094,9 @@ class Engine:
         if self.settings["aktiv"]:
             giveaway = self.store.giveaway()
             if giveaway and giveaway["ends"] <= self.clock():
-                chats = [p for p in self.connected if not giveaway["platforms"] or p in giveaway["platforms"]]
-                if chats or self.clock() - giveaway["ends"] > GIVE_UP:  # Drawn without a chat, nobody would hear who won.
+                chats = set(self.connected).intersection(self._stages(giveaway, ending=True))
+                forgotten = not giveaway["entries"] and not any(self._takes_place(giveaway, p) for p in schema.PLATFORMS)  # switched off before anybody entered
+                if chats or forgotten or self.clock() - giveaway["ends"] > GIVE_UP:  # Drawn without a chat, nobody would hear who won.
                     actions += self._draw(giveaway["id"], "Automatik")
             actions += self._stream_started()
             actions += self._run_timers()
@@ -960,7 +1110,7 @@ class Engine:
                 continue  # Say it as soon as the chat is back.
             if not self.store.finish_pause(pause["id"]):
                 continue
-            self.store.log(pause["platform"], "pause_ende", f"Die Pause von {pause['name']} ist vorbei.", persona="jarvis", user=pause["name"])
+            self._log(pause["platform"], "pause_ende", f"Die Pause von {pause['name']} ist vorbei.", persona="jarvis", user=pause["name"])
             if self.settings["aktiv"] and late <= LATE and pause["seconds"] >= QUIET_BELOW:
                 # During a flood of spam nobody has to welcome back every single spammer.
                 actions += self._announce("pause_ende", [pause["platform"]], important=pause["actor"] != "Automatik", user=pause["name"], dauer=schema.duration_text(pause["seconds"]), grund=pause["reason"])
@@ -976,16 +1126,17 @@ class Engine:
                 announced = self.store.meta("live_angesagt", {}) or {}
                 if not stream.started or announced.get(platform) != stream.started:
                     self.store.set_meta("live_angesagt", {**announced, platform: stream.started})
-                    actions += self._announce("live_start", [platform], titel=stream.title, spiel=stream.game, kanal=self._channel(stream))
+                    if self.settings["aufgaben"]["automatisch"]:
+                        actions += self._announce("live_start", [platform], titel=stream.title, spiel=stream.game, kanal=self._channel(stream))
         return actions
 
     def _run_timers(self):
         now = self.clock()
-        if now - self._last_timer < 60:
+        if now - self._last_timer < 60 or not self.settings["aufgaben"]["automatisch"]:
             return []
         waiting = sorted((t for t in self.timers if t["enabled"]), key=lambda t: t["last_run"] or self._timer_seen[t["id"]])
         for timer in waiting:
-            live = [p for p in (timer["platforms"] or schema.PLATFORMS) if p in self.connected and (self._streams.get(p) or StreamInfo()).live]
+            live = [p for p in (timer["platforms"] or schema.PLATFORMS) if p in self.connected and self._voice(p) and (self._streams.get(p) or StreamInfo()).live]
             if not live:
                 continue
             started = min(self._streams[p].started for p in live)
@@ -1000,7 +1151,7 @@ class Engine:
             self.store.timer_ran(timer["id"])
             timer["last_run"] = self._last_timer = now
             self._timer_base[timer["id"]] = dict(self._count)
-            self.store.log("", "timer", f"Automatische Nachricht „{timer['name']}“ geschickt.", persona=timer["persona"])
+            self._log("", "timer", f"Automatische Nachricht „{timer['name']}“ geschickt.", persona=actions[0].persona)
             return actions
         return []
 
@@ -1014,6 +1165,8 @@ class Engine:
             if not places:
                 raise schema.InputError("Gerade ist kein Chat verbunden.")
             persona = schema.choice(str(payload.get("persona", "jarvis")), "Wer schreibt", schema.PERSONAS)
+            places = self._where(places, lambda p: "" if self._on(p, persona) else f"{schema.PERSONAS[persona]} ist {{ort}} ausgeschaltet."
+                                 + (f" Nimm dort {schema.PERSONAS[other]}, oder schalte {schema.PERSONAS[persona]} wieder ein." if (other := self._voice(p)) else ""))
             text = plain(schema.text_field(payload.get("text", ""), "Nachricht", 450))
             problems = {p: self._missing(text, self._streams.get(p) or StreamInfo()) for p in places}
             if all(problems.values()):
@@ -1021,17 +1174,21 @@ class Engine:
             actions = [a for p in places if not problems[p] for a in self._say(p, persona, self._fill(text, p, self._streams.get(p) or StreamInfo()), free=True, actor=actor)]
             if not actions:
                 raise schema.InputError("Diese Nachricht ist leer. Bitte schreib noch etwas dazu.")
-            self.store.log("", "ansage", f"{actor} ließ schreiben: {text}", persona=persona, user=actor)
+            self._log("", "ansage", f"{actor} ließ schreiben: {text}", persona=persona, user=actor)
             return actions
         if kind == "gewinnspiel_start":
             data = schema.validate_giveaway(payload)
-            if not self._targets(data["platforms"]):
+            places = self._targets(data["platforms"])
+            if not places:
                 raise schema.InputError("Gerade ist kein Chat verbunden.")
+            self._where(places, lambda p: self._obstacle(kind, p))
             return self._start_giveaway(data, actor)
         if kind in {"gewinnspiel_ende", "gewinnspiel_neu", "gewinnspiel_abbruch"}:
             giveaway = self.store.giveaway(str(payload["id"])) if payload.get("id") else None
             if not giveaway:
                 raise schema.InputError("Dieses Gewinnspiel gibt es nicht mehr.")
+            if kind == "gewinnspiel_neu" and (places := self._targets(giveaway["platforms"])):  # Ending one that runs is always possible.
+                self._where(places, lambda p: self._obstacle(kind, p))
             return self._cancel_giveaway(giveaway, actor) if kind == "gewinnspiel_abbruch" else self._draw(giveaway["id"], actor, again=kind == "gewinnspiel_neu")
         if kind not in {"pause", "unpause", "ban", "unban"}:
             raise schema.InputError("Diese Aktion gibt es nicht.")
@@ -1041,6 +1198,7 @@ class Engine:
             raise schema.InputError("Bitte schreib einen Namen dazu.")
         if self.connected and platform not in self.connected:
             raise schema.InputError(f"{schema.PLATFORMS[platform]} ist gerade nicht verbunden.")
+        self._where([platform], lambda p: self._obstacle({"ban": "bann"}.get(kind, kind), p))
         if kind == "unpause" and (pause := self.store.find_pause(platform, name)):
             return self._unpause(pause, actor)
         person, near, note = self._find(platform, name)
@@ -1057,6 +1215,32 @@ class Engine:
             return self._ban(person, payload.get("reason") or "", actor)
         return self._unban(person, actor) if kind == "unban" else self._unpause({**person, "id": 0}, actor)
 
+    @staticmethod
+    def _where(places, obstacle):
+        """The places without an obstacle. If there is none, the person on the website learns why."""
+        why = {p: obstacle(p) for p in places}
+        free = [p for p in places if not why[p]]
+        if not free:
+            same = [p for p in places if why[p] == why[places[0]]]
+            raise schema.InputError(for_website(why[places[0]], "auf " + listed([schema.PLATFORMS[p] for p in same], "und")))
+        return free
+
+    def left_out(self, kind, payload):
+        """For a message or a giveaway from the website: which chat got nothing because its bot is switched off."""
+        persona = {"say": str(payload.get("persona", "jarvis")), "gewinnspiel_start": "jarvis"}.get(kind)
+        silent = [schema.PLATFORMS[p] for p in self._targets(schema.platforms(payload.get("platforms"))) if persona and not self._on(p, persona)]
+        return f"Auf {listed(silent, 'und')} nicht, dort ist {schema.PERSONAS[persona]} ausgeschaltet." if silent else ""
+
+    def still(self, action):
+        """Call directly before the platform gets an action: a slow chat may be seconds behind, and a bot may have been switched off meanwhile.
+
+        Somebody else can say it or let a person back in. Everything else is dropped (None).
+        """
+        if action.platform not in schema.PLATFORMS or self._on(action.platform, action.persona):
+            return action
+        persona = self._voice(action.platform) if action.kind in {"say", "unpause", "unban"} else ""
+        return replace(action, persona=persona) if persona else None
+
     # --- speaking ------------------------------------------------------------------------------------------------------------------
     def _targets(self, wanted=None, also=""):
         """Platforms to write to: the wanted ones that are connected, plus the one the order came from."""
@@ -1071,8 +1255,8 @@ class Engine:
 
     def _say(self, platform, persona, text, *, reply_to="", needs_success=False, important=False, free=False, by_viewer=False, actor="Automatik", since=None):
         """One message, or nothing when the bot already wrote too much. `important` ones wait, `free` ones always go."""
-        text = shorten(safe_text(text), self._room_for_text(platform))
-        if not text:
+        text, persona = shorten(safe_text(text), self._room_for_text(platform)), self._voice(platform, persona)
+        if not text or not persona:
             return []
         now, times = self.clock(), self._times.setdefault(platform, deque())
         while times and now - times[0] >= SELF_WINDOW:

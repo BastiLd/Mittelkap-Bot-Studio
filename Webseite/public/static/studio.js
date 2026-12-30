@@ -1,6 +1,16 @@
 /* Local studio shell. All authorization is also enforced by the server. */
-const settingPermissions={birthday_time:'edit.birthdays',timezone:'edit.birthdays',leap_day:'edit.birthdays',text_xp:'edit.activity',minimum_message_length:'edit.activity',text_cooldown_seconds:'edit.activity',voice_enabled:'edit.activity',voice_xp_per_minute:'edit.activity',voice_message_xp_per_minute:'edit.activity',voice_minimum_members:'edit.activity',poll_seconds:'edit.sources',live_poll_seconds:'edit.sources',color:'edit.embeds',creator_name:'edit.general',log_message_content:'edit.general'};
-function can(permission){return !!currentUser&&(currentUser.is_owner||(currentUser.permissions||[]).includes(permission));}
+const settingPermissions={birthday_time:'edit.birthdays',timezone:'edit.birthdays',leap_day:'edit.birthdays',text_xp:'edit.activity.text',minimum_message_length:'edit.activity.text',text_cooldown_seconds:'edit.activity.text',voice_enabled:'edit.activity.sprache',voice_xp_per_minute:'edit.activity.sprache',voice_message_xp_per_minute:'edit.activity.sprache',voice_minimum_members:'edit.activity.sprache',poll_seconds:'edit.sources.tempo',live_poll_seconds:'edit.sources.tempo',stream_delay_seconds:'edit.sources.tempo',color:'edit.embeds.farbe',creator_name:'edit.general.name',features:'edit.general.funktionen',log_message_content:'edit.general.protokoll'};
+/* Vergeben werden nur kleine Rechte wie „social.befehle.neu“. Die alten großen („social.edit“) heißen: Mindestens eins der kleinen darunter ist da.
+   Wozu ein Recht gehört, sagt der Rechtekatalog vom Server. Die Liste hier hilft bei einem älteren Server, der nur die großen kennt. */
+const RECHT_UEBER=[[/^social\.(view\.|probe$)/,'social.view'],[/^social\.(befehle|links|timer|schutz|bots)\.|^social\.(texte|sagen|zuruf|stammgaeste|einstellungen|anaus)$/,'social.edit'],[/^social\.pause\.|^social\.(bann|entbannen)$/,'social.moderate'],[/^social\.gewinnspiel\./,'social.giveaway'],[/^social\.verbinden\.|^social\.(trennen|zugang)$/,'social.connect']];
+let rechtMerker=new Map(),rechtKatalog=null;
+function rechtUeber(id){
+ if(rechtKatalog!==permissionCatalog){rechtKatalog=permissionCatalog;rechtMerker=new Map(permissionCatalog.filter(p=>p.parent).map(p=>[p.id,p.parent]));}
+ if(!rechtMerker.has(id))rechtMerker.set(id,RECHT_UEBER.find(([muster])=>muster.test(id))?.[1]||(id.split('.').length>2?id.slice(0,id.lastIndexOf('.')):''));
+ return rechtMerker.get(id);
+}
+function hatRecht(rechte,id){return rechte.includes(id)||rechte.some(r=>rechtUeber(r)===id)||rechte.includes(rechtUeber(id));}
+function can(permission){return !!currentUser&&(!!currentUser.is_owner||hatRecht(currentUser.permissions||[],permission));}
 /* Normalerweise steht nur der Name da. Die lange Nummer gibt es per Knopf „ID“. Wer die ID zuerst sehen will, stellt das unter „Konto & Aussehen“ um. */
 function idFirst(){return currentUser?.preferences?.identity_order==='id';}
 function idLabel(name,id){return idFirst()?`${id} · ${name||'ohne Namen'}`:(name||`ohne Namen (${String(id).slice(-4)})`);}
@@ -45,11 +55,20 @@ function discordUebersicht(){
  const wege=['channels','commands','sources','embeds','members','moderation','xp','settings'].filter(pageAllowed);
  $('#content').innerHTML=`${zahlen.length?`<div class="metrics">${zahlen.map(([l,n])=>`<div class="metric"><strong>${number(n)}</strong><span>${esc(l)}</span></div>`).join('')}</div>`:''}
  <div class="grid-2 bot-pair">${bots.map(b=>`<section class="bot-card ${b.bot}"><div class="bot-card-text"><div class="bot-card-kopf"><h2>${esc(b.name)}</h2>${badge(b.online)}</div><p>${kann[b.bot]}</p>${pageAllowed('settings')?`<a class="knopf quiet" href="#settings" data-open-bot="${b.bot}">Einstellen</a>`:''}</div>${figur(b.bot,b.online?'hallo':'denken',b.name)}</section>`).join('')}</div>
- ${wege.length?`<h2>Was möchtest du machen?</h2><div class="wege wege-breit">${wege.map(k=>`<a class="weg" href="#${k}"><span class="icon">${studioIcon(k)}</span><span><strong>${esc(pages[k].label)}</strong><small>${esc(pages[k].text)}</small></span></a>`).join('')}</div>`:''}
+ ${wege.length?`<h2>Was möchtest du machen?</h2><div class="wege wege-breit">${wege.map(discordKachel).join('')}</div>`:''}
  ${g?.leaders?.length?`<section class="panel"><h2>Die Aktivsten</h2><ol class="rangliste">${g.leaders.slice(0,8).map((m,i)=>`<li><span class="rang-platz">${i+1}</span><div>${identity(m.name,m.user||m.id)}<div class="bar"><span style="width:${Math.max(2,Math.min(100,Number(m.xp)/(Number(g.leaders[0].xp)||1)*100))}%"></span></div></div><strong>${number(m.xp)} XP</strong></li>`).join('')}</ol></section>`:''}`;
  $$('[data-open-bot]').forEach(el=>el.addEventListener('click',()=>{bot=el.dataset.openBot;}));
 }
-function lockForm(selector,permission){const f=$(selector);if(!f||can(permission))return;f.querySelectorAll('input,select,textarea,button:not(.studio-info)').forEach(e=>e.disabled=true);const n=document.createElement('p');n.className='read-note';n.textContent='Das darfst du nur ansehen. Basti kann es dir freigeben.';f.dataset.gesperrt='1';f.append(n);}
+function lockForm(selector,permission){const f=$(selector);if(f&&!f.dataset.gesperrt&&!can(permission))formSperren(f);}
+/* Sperrt genau die Felder, für die ein Recht fehlt. teile: [[Auswahl der Felder, Recht], …]; was es im Formular nicht gibt, zählt nicht.
+   Fehlt alles, ist das ganze Formular nur zum Ansehen. Gibt zurück, ob noch etwas geändert werden darf. */
+function teileSperren(form,teile,satz='Was grau ist, darfst du nur ansehen. Basti kann es dir freigeben.'){
+ if(!form)return false;teile=teile.filter(([felder])=>$(felder,form));const zu=teile.filter(([,recht])=>!can(recht));if(!zu.length)return true;
+ if(zu.length===teile.length){if(!form.dataset.gesperrt)formSperren(form);return false;}
+ for(const [felder] of zu)for(const el of $$(felder,form)){if(el.classList.contains('studio-info'))continue;el.disabled=true;if(el.type!=='radio')el.closest('.feld,.schalter-zeile')?.classList.add('nur-lesen');}
+ if(!$('.read-note',form))form.insertAdjacentHTML('afterbegin',nurLesenSatz(satz));
+ return true;
+}
 /* Neu setzen nur, wenn sich der Hinweis geändert hat. Sonst springt die Seite bei jedem Nachsehen im Hintergrund. */
 function hinweisZeigen(){
  const neu=botHinweis(),alt=$('#bot-hinweis');if(alt&&alt.hinweis===neu)return;alt?.remove();if(!neu)return;
@@ -59,10 +78,11 @@ function decoratePage(){
  hinweisZeigen();
  if(!can('view.settings')){
   if(!can('edit.links'))$('#links-form')?.closest('section')?.remove();
-  if(!can('edit.sources')){$('#sources-form')?.closest('.panel')?.remove();$('#delay-form')?.closest('.panel')?.remove();}
+  if(!can('edit.sources.liste'))$('#sources-form')?.closest('.panel')?.remove();
+  if(!can('edit.sources.tempo'))$('#delay-form')?.closest('.panel')?.remove();
  }
  // Keep forms understandable even for restricted accounts. This supplements API checks.
- for(const [selector,p] of Object.entries({'#channels-form':'edit.channels','#links-form':'edit.links','#sources-form':'edit.sources','#delay-form':'edit.sources','#commands-form':'edit.commands'}))lockForm(selector,p);
+ for(const [selector,p] of Object.entries({'#channels-form':'edit.channels.'+bot,'#links-form':'edit.links','#sources-form':'edit.sources.liste','#delay-form':'edit.sources.tempo'}))lockForm(selector,p);
  if($('#sync'))$('#sync').disabled=!can('run.sync');
  $$('form',$('#content')).forEach(formularBeobachten);
  enhanceIdPickers();

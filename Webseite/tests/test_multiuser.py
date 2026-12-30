@@ -187,7 +187,7 @@ class MultiuserHTTPTests(unittest.IsolatedAsyncioTestCase):
         _, auth = await self.create_user(["view.overview"])
         result = await self.request("PATCH", "/api/preferences", {"theme": "paper", "identity_order": "id", "reduced_motion": True}, auth)
         self.assertEqual(result.status, 200)
-        self.assertEqual((await result.json())["preferences"], {"theme": "paper", "identity_order": "id", "reduced_motion": True})
+        self.assertEqual((await result.json())["preferences"], {"theme": "paper", "identity_order": "id", "reduced_motion": True, "tours": []})
         owner = await self.request("GET", "/api/auth", auth=self.owner)
         self.assertEqual((await owner.json())["user"]["preferences"]["theme"], "retro")
         response = await self.request("GET", "/api/auth", auth=auth)
@@ -196,6 +196,23 @@ class MultiuserHTTPTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(PASSWORD, json.dumps(body))
         self.assertNotIn(hashlib.sha256(auth["cookie"].encode()).hexdigest(), json.dumps(body))
         self.assertEqual(body["user"]["preferences"]["theme"], "paper")
+
+    async def test_seen_tours_are_remembered_per_account_and_validated(self):
+        _, auth = await self.create_user(["social.view"])
+        fresh = await (await self.request("GET", "/api/auth", auth=auth)).json()
+        self.assertEqual(fresh["user"]["preferences"]["tours"], [])
+        seen = await self.request("PATCH", "/api/preferences", {"tours": ["social", "social", "discord"]}, auth)
+        self.assertEqual(seen.status, 200)
+        self.assertEqual((await seen.json())["user"]["preferences"]["tours"], ["social", "discord"])
+        for bad in ("social", None, {"social": True}, [1], [""], ["Social Media"], ["a" * 41], ["../x"], ["social\n"], ["x"] * 51):
+            refused = await self.request("PATCH", "/api/preferences", {"tours": bad}, auth)
+            self.assertEqual(refused.status, 400, bad)
+        # Another setting must not wipe the list, and nobody else gets it.
+        await self.request("PATCH", "/api/preferences", {"theme": "dark"}, auth)
+        body = await (await self.request("GET", "/api/auth", auth=auth)).json()
+        self.assertEqual((body["user"]["preferences"]["tours"], body["user"]["preferences"]["theme"]), (["social", "discord"], "dark"))
+        owner = await (await self.request("GET", "/api/auth", auth=self.owner)).json()
+        self.assertEqual(owner["user"]["preferences"]["tours"], [])
 
     async def test_moderation_permissions_are_specific_and_owner_target_remains_protected(self):
         _, auth = await self.create_user(["moderate.timeout"])

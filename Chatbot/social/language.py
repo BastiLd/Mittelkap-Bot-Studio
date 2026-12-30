@@ -180,6 +180,65 @@ _REMOVE = frozenset(fold(w) for w in "lösch lösche löschen entfern entferne e
 # Often written as two words.
 _JOINED = tuple(fold(w) for w in ("gewinnspiel", "giveaway", "timeout", "untimeout", "stammgast", "nochmal", "shoutout", "uptime", "dankeschön", "stichwort"))
 
+# --- "mach Werbung für Lena" --------------------------------------------------------------
+# Advertising for somebody is a shoutout. The same word is also the most common reason for a pause ("wegen Werbung") and
+# something to delete, so it only counts if somebody orders it and says for whom. All words here look like fold() leaves them.
+_ADVERTISING = {"promo": "nomen", "werben": "nomen", "wirb": "nomen", "werbe": "nomen", "schleichwerbung": "nomen", "werwung": "nomen", "werung": "nomen", "weawung": "nomen", "werbig": "nomen",
+                "promote": "tun", "promoten": "tun", "push": "tun", "pushe": "tun", "pushen": "tun", "pusch": "tun", "pusche": "tun", "puschen": "tun",
+                "hinweis": "auf", "hinweisen": "auf", "hinzuweisen": "auf", "verweis": "auf", "verweise": "auf", "weis": "auf", "weise": "auf"}
+_ADVERTISING_LIKE = (("werbung", "nomen", .7), ("reklame", "nomen", .8), ("promotion", "nomen", .8), ("empfehlung", "nomen", .85), ("aufmerksam", "auf", .8),
+                     *((word, "tun", .75) for word in "empfiehl empfehl empfehle empfehlen empfiel empfil empfeh".split()),
+                     *((word, "tun", .85) for word in "bewirb bewerb bewirbe bewerbe bewerben erwahne erwahnen".split()))
+_NO_ADVERTISING = {"bewerbung", "hebung", "farbung", "wolbung", "bewerte", "bewerten", "empfohlen", "bewegen", "erwarten"}
+_FOR = {"fur", "fia", "fua", "fuar", "foar", "for", "vur", "fir", "furn", "fian", "firn", "furs", "fu", "fr"}  # "vor" and "für" with every accent and slip
+# Stands around a name, but is none: "für den Kanal von meiner lieben Freundin Lena".
+_AROUND_NAMES = {fold(w) for w in """kanal kanals channel channels twitchkanal twitchchannel youtubekanal account profil seite videos video streams streamer streamerin stremer creator
+    freund freundin freunde kumpel kumpels kumpeline kollege kollegin kollegen hawara haberer spezl homie bruder schwester cousin cousine mitspieler mitspielerin partner partnerin nachbar mod moderator moderatorin
+    super tolle tollen toller coole coolen cooler liebe lieben lieber beste besten netten geile geilen süße süßen kleinen großen unsre unsren meinn de di dea dn d s moi mol moal amoi amol halt eben jo gell""".split()}
+_NOBODY = {fold(w) for w in "was etwas welche welches welchen musik lied song film serie buch essen".split()}  # "empfiehl mir ein Buch"
+_SOMEBODY = {fold(w) for w in "mich mir dich dir uns euch ihn ihm ihr sie sich ihre ihren ihrem ihrer sein seine seinen seinem seiner eure euren alle allen jeden jemand jemanden niemand wen andere anderen".split()}
+_STOPS_NAME = {fold(w) for w in "und oder aber damit weil wenn falls sonst obwohl bevor was etwas".split()} | _SOMEBODY
+_SHORT_SLIPS = {"".join(sorted(w)) for w in "mal die den der das dem und mir".split()}  # "mla", "dne"
+_ORDERS = {fold(w) for w in """mach mache machst moch mochst mak moak mochts tu tua tue dua gib gebt geb gebe gieb gip schalt schalte starte start hau bring schick schicke poste post schreib schreibe sag sage
+    kannst kanst kannste könntest könnt könnten könntet können würdest magst willst sollst solltest lass lasst bitte bidde brauche brauch brauchen möchte will hätte wollen""".split()}
+_DOES = {fold(w) for w in "mach mache machst moch mochst mak moak mochts macht tu tua tue dua".split()}
+_ORDERS_AFTER = {fold(w) for w in "machen mochn mocha tun schalten starten bringen bitte bidde pls plz".split()}
+_TOLD = {fold(w) for w in """macht hat hatte hatten haben hast habe hab ist war waren sind wurde wurden wird gibt kommt kam nervt postet schickt spammt schreibt gemacht gesehen sagt meint
+    verboten erlaubt stört geht zu fürs empfiehlt redet""".split()}
+# "für mein Turnier", "auf die Regeln": a thing and nobody's name. "für die Lena" is fine, half the country speaks like that.
+_THINGS_AFTER = {fold(w) for w in "das ein eine einen einem einer mein meine meinen meinem meiner dein deine deinen unser unsere unseren unserem unserer dieses diese diesen".split()}
+_BEFORE_COMPLAINTS = {fold(w) for w in "auf vor gegen mit ohne von für über bei gegn wegen".split()}
+_WISHED = {fold(w) for w in "will möchte hätte wollen brauche brauch".split()}
+_ALMOST = tuple(fold(w) for w in "nicht keine später nervt verboten".split())  # "Empfiehl Lena ncht": with a slip in the word that turns everything around
+_ABOUT_CHANNELS = {"kanal", "chanel", "twitchkanal", "twitchchanel", "youtubekanal"}
+# "Jonas Kanal" belongs to Jonas, "Lenas Kanal" to Lena.
+_OWNED = {fold(w) for w in "kanal kanals channel channels stream streams twitch twitchkanal youtube insta instagram tiktok video videos clip clips seite account profil".split()}
+_ENDS_WITH_S = {fold(w) for w in "jonas lukas lucas tobias thomas andreas markus marcus nils niklas elias matthias jens hans klaus lars chris marius julius linus luis louis dennis iris doris agnes ines silas".split()}
+
+
+@lru_cache(maxsize=5000)
+def _advertises(key):
+    """ "nomen" (needs "für"), "auf" (needs "auf"), "tun" (the person follows directly) or "". """
+    if key in _ADVERTISING:
+        return _ADVERTISING[key]
+    if len(key) < 5 or key in _NO_ADVERTISING or key in _DICTIONARY:
+        return ""
+    if _near(key, "bewerbung", .75) >= max(.75, _near(key, "werbung", .7)):
+        return ""
+    word, kind = next(((word, kind) for word, kind, least in _ADVERTISING_LIKE if _near(key, word, least) >= least), ("", ""))
+    # "Warnung", "Wertung" and "Wirkung" are as close as real typing mistakes. Only the b in the middle tells them apart.
+    return "" if word == "werbung" and not {"b", "p"} & set(key[1:]) else kind
+
+
+def _orders(word):
+    """Tells us to do something, also as "mahc", "mch" or "annst". "Macht" tells what somebody else does."""
+    key = word.key
+    if word.kind != "wort" or key in _ORDERS:
+        return key in _ORDERS
+    if key in _TOLD or key in {"machen", "nach"}:
+        return False
+    return word.word in _ORDERS or key not in _DICTIONARY and (len(key) < 5 and _near(key, "mach", .75) >= .75 or _near(key, "kanst", .8) >= .8)
+
 
 @lru_cache(maxsize=20000)
 def _meaning(key):
@@ -425,6 +484,11 @@ def mentions(text):
     return any(_persona(fold(word)) for word in re.findall(r"\w{4,30}", text))
 
 
+def named(text):
+    """Which of the two appear in the text, for "hallo Jarvis und Ultron"."""
+    return {p for word in re.findall(r"\w{4,30}", text) if (p := _persona(fold(word)))}
+
+
 def _address(text, words):
     """(persona, opening words, words of the request, written in front) or None."""
     def bot(word):
@@ -483,9 +547,12 @@ class _Request:
         self.text, self.persona, self.words, self.front = text, persona, words, front
         self.heard = Heard("unklar", persona)
         self.asks_permission, self.negation_belongs, self.about_person = False, False, {}
+        self._read_promotion()
         self._read_reason()
         self._read_times()
         self._read_links(links)
+        if self.promotes:
+            self._link_or_person()
 
     # --- small questions about the words
     def has(self, *groups):
@@ -560,7 +627,7 @@ class _Request:
         for short, long in _LINK_NAMES.items():
             if fold(long) in table:
                 table.setdefault(fold(short), table[fold(long)])
-        self.links, self.asked = [], ""
+        self.links, self.asked, self.link_names = [], "", frozenset(table)
         words = [w for w in self.words if w.kind == "wort" and not w.used and not w.name]
         for i, word in enumerate(words):
             pairs = [(word.key, [word])]
@@ -586,6 +653,165 @@ class _Request:
                     near += [w for w in words[at + 2:at + 5] if w.key not in _DICTIONARY]
                 unknown = next((w for w in near if _number(w.key) is None and len(w.key) >= 2), None)
                 self.asked = unknown.raw if unknown else ""
+
+    # --- advertising for somebody
+    def _read_promotion(self):
+        """"Mach Werbung für Lena" -> self.promoted. Whatever sounds like a complaint stays one: "lösch die Werbung", "Lena macht Werbung"."""
+        self.promotes, self.promoted, self.by_pronoun = False, None, False
+        at = next((i for i, w in enumerate(self.words) if w.kind == "wort" and _advertises(w.key)), None)
+        shown = self._shown_channel() if at is None else None
+        if at is None and not shown:
+            return
+        words, keys = self.words, ["fur" if w.kind == "wort" and w.key in _FOR else w.key for w in self.words]
+        kind = _advertises(keys[at]) if shown is None else "kanal"
+        if shown:
+            at, person = shown
+        else:
+            person = self._promoted_person(at, kind, keys)
+            if person is False:
+                return
+        rest = [(i, w) for i, w in enumerate(words) if w is not person and i != at]
+        if self._is_complaint(at, kind, keys, rest, person):
+            return
+        self.promotes, self.promoted = True, person
+        words[at].used = "werbung"
+
+    def _promoted_person(self, at, kind, keys):
+        """The word that names the person, None ("mach mal Werbung") or False: this is no request for advertising at all."""
+        words = self.words
+        lead = "auf" if kind == "auf" else "fur"
+        places = [i for i, k in enumerate(keys) if k == lead and i != at]
+        for place in [i for i in places if i > at] + [i for i in reversed(places) if i < at]:
+            if person := self._whom(place + 1):
+                before = keys[words.index(person) - 1]
+                if person.kind == "wort" and not person.name and before in _THINGS_AFTER | ({"die", "den", "der", "dem"} if kind == "auf" else set()):
+                    return None if kind == "nomen" else False
+                return person
+            pronoun = next((k for k in keys[place + 1:place + 3] if k in _SOMEBODY), "")
+            if kind != "auf" and pronoun not in {"", "mich", "uns", "dich", "euch", "ale", "alen"}:  # "Lena ist live, mach Werbung für sie"
+                self.by_pronoun = True
+                return next((w for w in reversed(words[:min(at, place)]) if w.kind in {"at", "name"}), None) or self._whom(0, min(at, place), True) or False
+        if kind == "auf":
+            return False
+        if kind == "nomen":  # "mach Max Werbung", "mach Werbung Lena" or nobody at all: "mach mal Werbung"
+            if keys[0] not in _DOES or keys[at - 1] in {"fur", "die", "der", "den"}:
+                return False
+            if places and self._whom(places[0] + 1, any_word=True):
+                return False  # "mach Werbung für das Spiel"
+            known, after = self._whom(1, at, True), self._whom(at + 1, None, True)
+            if known and (known.kind in {"at", "name"} or known.name):
+                return known
+            return after if after and words.index(after) == at + 1 + (keys[at + 1] == "von") and all(w.key in _TRAILERS for w in words[words.index(after) + 1:]) else None
+        if _NOBODY & set(keys):
+            return False
+        near = [w for i in range(at - 1, -1, -1) if (w := self._whom(i, i + 1))]  # "kannst du Lena empfehlen": whoever is closest
+        person = self._whom(at + 1) or next((w for w in near if w.kind != "wort" or w.name or not w.word), near[0] if near else None)
+        if not person or person.kind != "wort" or person.name:
+            return person or False
+        before = [k for k in keys[:words.index(person)] if k not in _AROUND_NAMES and k not in _GROUPS["GUT"]][-1:]
+        no_name = _THINGS_AFTER if keys[at].startswith("e") and "w" not in keys[at] else _THINGS_AFTER | {"die", "den", "der", "dem"}
+        return False if before and before[0] in no_name and keys[words.index(person) - 1] in no_name | _GROUPS["GUT"] else person  # "empfiehl mir ein gutes Mikrofon"
+
+    def _whom(self, start, end=None, strong=False, any_word=False):
+        """The first word from here on that can be a name. strong: not one that only looks like a word with a typing mistake."""
+        weak = None
+        for i, word in list(enumerate(self.words))[start:end]:
+            if word.kind in {"at", "name"}:
+                return word
+            if word.kind != "wort" or _number(word.key) is not None and not word.is_("FUELL", "NEU"):  # "ein" and "neuen" are no numbers here
+                break
+            if word.name and word.key not in _DICTIONARY:
+                return word
+            if fold(word.raw) in {"mia", "ana"}:  # In the dialect "mia" is "wir" and "ana" is "eine".
+                weak = weak or word
+                continue
+            if any_word and word.key not in _GROUPS["FUELL"] | _AROUND_NAMES | _STOPS_NAME:
+                return word
+            if word.key in _STOPS_NAME or _advertises(word.key) or word.key in _FOR:
+                if weak or word.key in _STOPS_NAME:
+                    break
+                continue
+            if len(word.key) < 2 or word.key in _AROUND_NAMES or word.key in _UNIT_WORDS or len(word.key) == 3 and "".join(sorted(word.key)) in _SHORT_SLIPS:
+                continue
+            if word.key in _DICTIONARY:
+                if word.is_("FUELL", "GUT", "NEU") and not weak:
+                    continue
+                break
+            if not word.word:
+                return word
+            if weak or strong:
+                break
+            weak = word  # "Lina" looks like "Link". The next word decides whether this one was only an adjective.
+            if not word.is_("FUELL", "GUT", "NEU"):
+                break
+        return weak
+
+    def _shown_channel(self):
+        """"Zeig mal den Kanal von Lena" -> (place of "Kanal", the person)"""
+        at = next((i for i, w in enumerate(self.words) if w.kind == "wort" and w.key in _ABOUT_CHANNELS), None)
+        if at is None or not self.words[0].is_("SENDEN") or self.has("LINK", "LINKS") or at + 1 >= len(self.words) or self.words[at + 1].key not in {"von", "vom"}:
+            return None
+        person = self._whom(at + 2)
+        return (at, person) if person else None
+
+    def _is_complaint(self, at, kind, keys, rest, person):
+        """Everything that only talks about advertising or wants to get rid of it."""
+        words = self.words
+        if any(w.kind == "wort" and (w.is_("WEG", "PAUSE", "PAUSE_WEG", "BANN", "GEBANNT", "SPERREN", "ENTBANNEN", "AUFHEBEN", "ABBRUCH", "SPIEL_GEWINN", "BEFEHL", "ERLAUBEN", "DARF", "STAMMGAST", "FRAGE")
+                                     or w.is_("ENDE") and w.word not in {"vorbei", "fertig"} or w.is_("RAUS") and w.word != "raus") for _, w in rest):
+            return True
+        pairs = list(zip(keys, keys[1:]))
+        if keys[0] in {"wer", "was", "wie", "wo", "wan", "wofur", "welche", "welcher", "raus", "danke", "dank"} or any(w.is_("GRUND") for i, w in rest if i < at and w.kind == "wort"):
+            return True
+        if ("hor", "auf") in pairs or any(a in {"las", "last"} and b in {"die", "das", "den", "deine", "diese"} for a, b in pairs) or keys[-1] in {"sein", "bleiben"}:
+            return True
+        if "ich" in keys[:at] and not _WISHED & set(keys[:at]) and not any(w.kind == "wort" and w.is_("WENN") for _, w in rest) or ("wir", "haben") in pairs:
+            return True  # "darf ich hier Werbung für ... machen"
+        if any(w.kind == "wort" and w.key not in _DICTIONARY and len(w.key) > 3 and any(_near(w.key, k, .8) >= .8 for k in _ALMOST) for _, w in rest):
+            return True
+        if kind == "nomen" and _near(keys[at], "werbung", .7) and (keys[-1] in {"aus", "ab"} or any(k in _BEFORE_COMPLAINTS for k in keys[max(0, at - 1 - (keys[at - 1] in {"die", "der", "den"})):at])):
+            return True  # "mach die Werbung aus", "gib acht auf Werbung für Casinos"
+        if any(k in {"sich", "mich"} for k in keys) and keys[at].startswith(("bew", "erw")):
+            return True
+        order = next((i for i in range(at) if _orders(words[i])), None)
+        first = next((i for i, w in enumerate(words) if w.kind != "wort" or not w.is_("FUELL") or keys[i] in _ORDERS or i == at or keys[i] == "fur"), at)
+        strangers = [i for i, w in rest if i < at and not self.by_pronoun and not (person and w.key == person.key) and (w.kind in {"at", "name"} or w.kind == "wort" and not w.word and not _orders(w) and keys[i] not in _AROUND_NAMES | _FOR | _TOLD and len(keys[i]) > 3)]
+        told = [i for i in range(at) if keys[i] in _TOLD and not (i == first and keys[i] == "macht")]
+        speech = [i for i in range(at) if words[i].kind == "wort" and words[i].is_("SAGEN")]
+        if speech:  # What somebody dictates is written as it is: "sag Lena sie soll ...", "schreib: Werbung ..."
+            if strangers or person and words.index(person) < at or re.search(r"[:\-–„\"]|\bdas+\b", self.text[words[speech[0]].end:words[at].start]) or _TOLD & set(keys[at:]):
+                return True
+        if kind == "auf" and (strangers or keys[at] in {"weis", "weise"} and (first != at or "hin" not in keys[at:])):
+            return True  # "gib Max einen Hinweis auf ..."
+        if kind == "kanal":
+            return False
+        if order is None and kind == "tun":
+            return bool(told or strangers or first < at and keys[first] not in _TOLD and person and words.index(person) > at and words[first] is not person)
+        if order is None:
+            ordered = keys[first] == "macht" and first < at or first in {at, *(i for i, k in enumerate(keys) if k == "fur" and i < at)} or bool(_ORDERS_AFTER.intersection(keys[at + 1:])) and not strangers
+            return not ordered or bool(told) or bool(_TOLD.difference({"zu"}).intersection(keys[at + 1:]))
+        if keys[order] not in _DOES and not words[order].is_("START", "SENDEN", "SAGEN") and _near(keys[order], "mach", .75) < .75:  # "kannst du Werbung für Casinos verbieten"
+            after = [w.key for i, w in rest if i > at and w.kind == "wort" and not w.word and w.key not in _AROUND_NAMES | _ORDERS_AFTER]
+            if kind == "nomen" and (after and (after[-1].endswith("en") or after[-1][-1] == "n" and len(after[-1]) > 6) or strangers and keys[order] in _WISHED) or kind == "tun" and keys[order] in _WISHED and person and words.index(person) < order:
+                return True
+        return any(i > order for i in told) or any(i < order for i in strangers)
+
+    def _link_or_person(self):
+        """"Mach Werbung für mein Insta" wants the link from the website and not somebody called Insta."""
+        person = self.promoted
+        typed = person if person and person.kind == "wort" and not person.name else None
+        if self.links and (not person or typed and (typed.used == "link" and (typed.key in self.link_names or len(typed.key) > 5) or any(_near(typed.key, k, .75) >= .75 for k in ("mein", "meinen", "unser", "unseren")))):
+            self.promotes = False
+        elif person:
+            person.used = "werbung"
+
+    def _promoted_name(self):
+        person = self.promoted
+        if not person:
+            return ""
+        follow = self.words.index(person) + 1
+        owns = person.kind == "wort" and not person.name and any(w.key in _OWNED for w in self.words[follow:follow + 2])
+        return person.name or (person.raw[:-1] if owns and len(person.raw) > 3 and person.raw[-1] in "sS" and person.key not in _ENDS_WITH_S else person.raw)
 
     def find_person(self):
         """The person as typed. @names win, then known names, then the one word nobody knows."""
@@ -625,9 +851,13 @@ class _Request:
         if words and words[0].key in {"ich", "wir"} and words[0].kind == "wort":
             if len(words) < 2 or (words[1].key not in _WISHES and not (words[1].key == "wurde" and self.has("LINK"))):
                 return None  # "ich hab max schon pause gegeben, ultron" tells something, it is no request.
-        intent = self._say() or self._command() or self._thanks()
-        if not intent:
+        intent = "shoutout" if self.promotes else self._say() or self._command() or self._thanks()
+        if self.promotes:
+            self.heard.target = self._promoted_name()
+        elif not intent:
             person = self.find_person()
+            if (at := self.first("SHOUTOUT")) is not None and not any(w.kind in {"at", "name"} for w in self.words) and (whom := self._whom(at + 1) or self._whom(0, at)):
+                person = whom.name or whom.raw  # "Shoutout für den Kanal von Dani"
             intent = self._moderation(person) or self._giveaway() or self._people(person) or self._information() or self._say_plain() or self._talk()
             if intent in {"pause", "pause_ende", "bann", "entbannen", "loeschen", "shoutout", "erlauben", "stammgast", "stammgast_weg"}:
                 self.heard.target = person or (self._hidden_person() if intent not in {"shoutout", "erlauben"} else "")

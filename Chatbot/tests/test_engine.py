@@ -1,8 +1,11 @@
 """The rules with an in-memory database, a clock of our own and no network."""
 import random
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from social import schema
 from social.core import ChatMessage, StreamInfo

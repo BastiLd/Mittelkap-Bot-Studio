@@ -561,7 +561,7 @@ class TwitchConnector:
 
     def _note(self, kind, text, persona="", user=""):
         try:
-            self.store.log(PLATFORM, kind, text, persona=persona, user=user)
+            self.store.log(PLATFORM, kind, text, persona=persona and schema.voice(self.store.settings(), PLATFORM, persona), user=user)
         except sqlite3.Error as exc:
             log.warning("Twitch: Protokoll konnte nicht geschrieben werden (%s).", describe(exc))
 
@@ -1146,23 +1146,25 @@ class TwitchConnector:
             return False, "Twitch antwortet gerade nicht."
         return False, "Das kann Twitch nicht."
 
-    def _speakers(self, persona):
-        """Own account first, then the other bot, then the channel itself."""
+    def _speakers(self, persona, on):
+        """Own account first, then the other bot, then the channel itself. A bot that is switched off here does not lend his account either:
+        his name would stand in front of the message."""
         now = time.monotonic()
-        order = [f"twitch:{persona}", *(f"twitch:{other}" for other in schema.PERSONAS if other != persona)]
+        order = [f"twitch:{one}" for one in (persona, *(other for other in schema.PERSONAS if other != persona)) if on[one]]
         return [a for a in map(self.accounts.get, order) if a and a.muted_until < now] + [self._channel]
 
     async def _say(self, action):
         text = action.text.strip()
         if not text:
             return False, "Die Nachricht ist leer."
-        show, problem = self.store.settings()["namen_zeigen"], ""
-        for account in self._speakers(action.persona):
+        settings, problem = self.store.settings(), ""
+        show = settings["namen_zeigen"]
+        for account in self._speakers(action.persona, settings["bots"][PLATFORM]):
             line = text
             if show == "immer" or (show == "auto" and account.role != action.persona):
                 line = f"{persona_name(action.persona)}: {text}"
             try:
-                worked, problem, elsewhere = await self._send(account, shorten(line, schema.CHAT_LIMIT[PLATFORM]), action.reply_to)
+                worked, problem, elsewhere = await self._send(account, shorten(line, schema.CHAT_LIMIT[PLATFORM]), action)
             except LoginLost:
                 worked, problem, elsewhere = False, "Die Anmeldung bei Twitch gilt nicht mehr. Bitte neu verbinden.", True
             if worked and account.muted_until:
@@ -1177,14 +1179,16 @@ class TwitchConnector:
             log.warning("Twitch: Eine Nachricht kam nicht im Chat an.")
         return worked, problem
 
-    async def _send(self, account, text, reply_to):
+    async def _send(self, account, text, action):
         """-> (worked, reason, whether another account might succeed)"""
         body = {"broadcaster_id": self._channel.user_id, "sender_id": account.user_id, "message": text}
-        if reply_to:
-            body["reply_parent_message_id"] = reply_to
+        if action.reply_to:
+            body["reply_parent_message_id"] = action.reply_to
         for _ in range(3):
             if not await self._turn(account):
                 return False, "Gerade sind zu viele Nachrichten auf einmal unterwegs", False
+            if not schema.may_say(self.store.settings(), PLATFORM, action):
+                return False, f"{persona_name(action.persona)} wurde inzwischen ausgeschaltet.", False
             marker = self._compare(body["message"])
             self.in_flight[marker] = time.monotonic() + 60
             try:

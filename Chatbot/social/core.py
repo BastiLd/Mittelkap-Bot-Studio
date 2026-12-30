@@ -47,6 +47,8 @@ class Action:
     pause_id: int = 0             # row in social_pauses, set for pause/unpause
     # Sent only if the action before it really worked, e.g. "X hat jetzt Pause".
     needs_success: bool = False
+    # Ordered with a button of the website. That also works while Jarvis and Ultron are switched off.
+    website: bool = False
 
 
 @dataclass(slots=True)

@@ -6,6 +6,7 @@
 | --- | --- |
 | `offline_state.py` | Letzter bekannter Stand oder Beispiel-Server, wenn ein Bot aus ist |
 | `social_api.py` | Schnittstelle für den Bereich Social Media |
+| `operator_api.py` | Operator-Bereich nur für den Besitzer: live zusehen, Timeout, Schlösser, Verlauf mit Rückgängig, Not-Aus |
 | `helper_api.py` | Optionale KI-Antworten für den Helfer über ein eigenes Ollama |
 | `public/` | Quelle der Oberfläche und Website-Ordner für WebHafen |
 | `static/` | Automatische Kopie für das Backend, nicht von Hand ändern |

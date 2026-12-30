@@ -1,5 +1,5 @@
 /* Fassung 5: Rahmen, Navigation und gemeinsame Bausteine. Wird nach den älteren Dateien geladen. */
-:root{--rund:10px;--heben:4px 4px 0 color-mix(in srgb,var(--text) 13%,transparent);--fokus:0 0 0 3px color-mix(in srgb,var(--accent) 45%,transparent);--jarvis:#e8942f;--ultron:#d2434a;font-size:15px}
+:root{--rund:10px;--heben:4px 4px 0 color-mix(in srgb,var(--text) 13%,transparent);--fokus:0 0 0 3px color-mix(in srgb,var(--accent) 45%,transparent);--jarvis:#e8942f;--jarvis-feld:#8fbcf0;--ultron-feld:#ef948b;--ultron:#d2434a;font-size:15px}
 html{scrollbar-gutter:stable}
 body{font-size:15px;line-height:1.5;overflow-wrap:break-word}
 h1{font-size:clamp(28px,2.6vw,38px);letter-spacing:-.8px;margin:0}
@@ -95,24 +95,24 @@ body.is-start .sidebar,body.is-start .page-heading,body.is-start .mobile-bottom-
 
 /* Auswahl nach dem Anmelden */
 .start{min-height:100dvh;display:flex;flex-direction:column;justify-content:center;padding:32px 0}
-.start header{display:flex;align-items:center;gap:16px;margin-bottom:30px}.start header h1{font-size:clamp(26px,3.4vw,42px)}
+.start header{display:flex;align-items:center;gap:16px;margin-bottom:30px}.start header p{margin:5px 0 0;font-size:17px}.start header h1{font-size:clamp(26px,3.4vw,42px)}
 .start-karten{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
 .start-karte{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--text);text-decoration:none!important;overflow:hidden;box-shadow:var(--heben);transition:transform .2s,box-shadow .2s}
 .start-karte:hover{transform:translate(-2px,-2px);box-shadow:7px 7px 0 color-mix(in srgb,var(--text) 16%,transparent)}
 .start-bild{display:grid;place-items:end center;height:clamp(180px,24vw,280px);padding-top:16px;overflow:hidden}.start-bild .figur{width:auto;height:100%}
-.start-discord .start-bild{background:#8ea6ef}.start-social .start-bild{background:#ef8f76}.start-allgemein .start-bild{background:#f0cf86}
+.start-bild{background:var(--thema)}
 .start-text{padding:18px 20px 22px;display:grid;gap:5px}.start-text strong{font:400 27px/1.1 var(--display)}.start-text span{color:var(--muted)}
 .start-fuss{margin:24px 0 0;color:var(--muted)}
 
 /* Start und Übersicht */
-.home-kopf{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;border-radius:18px;background:#8ea6ef;color:#16202f;padding:22px 26px 0;margin-bottom:20px;overflow:hidden;min-height:150px}.home-kopf h2{font:400 clamp(26px,3vw,36px)/1.1 var(--display);color:inherit;margin:0 0 6px}.home-kopf p{color:inherit;margin:0 0 24px;font-size:16px}.home-kopf>div:first-child{min-width:0}.home-figuren{display:flex;flex:0 0 auto;align-self:flex-end;margin-bottom:-14px}.home-figuren .figur{width:clamp(100px,14vw,170px)}
+.home-kopf{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;border-radius:18px;background:var(--bereich-allgemein);color:#16202f;padding:22px 26px 0;margin-bottom:20px;overflow:hidden;min-height:150px}.home-kopf h2{font:400 clamp(26px,3vw,36px)/1.1 var(--display);color:inherit;margin:0 0 6px}.home-kopf p{color:inherit;margin:0 0 24px;font-size:16px}.home-kopf>div:first-child{min-width:0}.home-figuren{display:flex;flex:0 0 auto;align-self:flex-end;margin-bottom:-14px}.home-figuren .figur{width:clamp(100px,14vw,170px)}
 .status-liste{list-style:none;margin:0;padding:0}.status-zeile{display:flex;align-items:center;gap:13px;padding:11px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}.status-zeile:last-child{border:0;padding-bottom:0}.status-zeile>div{flex:1;min-width:0}.status-zeile strong{display:block}.status-zeile div span{color:var(--muted);font-size:14px}
 .status-punkt{flex:0 0 12px;height:12px;border-radius:4px;background:var(--bad)}.status-punkt.an{background:var(--good)}.status-punkt.halb{background:var(--gold)}
 .home-rechts{display:grid;gap:20px}.home-rechts>.panel{margin:0}
-.wege{display:grid;gap:10px}.wege-zwei{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}.wege-breit{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));margin-bottom:24px}
+.wege{display:grid;gap:10px}.wege-zwei{grid-template-columns:repeat(2,minmax(0,1fr))}.wege-zwei>:nth-child(odd):last-child{grid-column:1/-1}.wege-breit{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));margin-bottom:24px}
 .weg{display:flex;gap:13px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:14px 16px;color:var(--text);text-decoration:none!important;transition:background .18s,border-color .18s}.weg:hover{background:color-mix(in srgb,var(--chrome) 60%,var(--surface));border-color:var(--muted)}.weg .icon,.weg svg{width:22px;height:22px;flex:0 0 22px;color:var(--accent)}.weg strong{display:block}.weg small{display:block;margin-top:1px}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}.metric{padding:16px 18px;border-radius:14px;box-shadow:none;min-height:0}.metric::after{display:none}.metric strong{display:block;font:400 32px/1.1 var(--display);margin:0 0 3px}.metric span{color:var(--muted);font-size:14px}
-.bot-card{display:flex;align-items:stretch;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:18px;background:var(--surface);overflow:hidden;padding:0;box-shadow:none;min-height:190px}.bot-card.jarvis{background:color-mix(in srgb,var(--jarvis) 16%,var(--surface))}.bot-card.ultron{background:color-mix(in srgb,var(--ultron) 13%,var(--surface))}
+.bot-card{display:flex;align-items:stretch;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:18px;background:var(--surface);overflow:hidden;padding:0;box-shadow:none;min-height:190px}.bot-card.jarvis{background:color-mix(in srgb,var(--jarvis-feld) 34%,var(--surface))}.bot-card.ultron{background:color-mix(in srgb,var(--ultron-feld) 30%,var(--surface))}
 .bot-card-text{padding:22px 0 22px 24px;display:flex;flex-direction:column;align-items:flex-start;min-width:0}.bot-card-text .knopf{margin-top:auto}.bot-card.jarvis,.bot-card.ultron{border-radius:18px}.bot-card p,.bot-card-text p{color:var(--text);font-size:15px!important;line-height:1.5}.bot-card-kopf{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}.bot-card h2{font:400 28px/1 var(--display);letter-spacing:0;margin:0}.bot-card .figur{width:44%;max-width:210px;align-self:flex-end;margin-bottom:-6px;flex:0 0 auto}
 .rangliste{list-style:none;margin:0;padding:0}.rangliste li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}.rangliste li:last-child{border:0}.rang-platz{color:var(--muted);font:400 20px/1 var(--display)}.rangliste .bar{margin-top:6px}
 
@@ -153,7 +153,7 @@ html.anmeldung,html.anmeldung body{background:#8ea6ef}
  .sidebar{padding:18px 14px max(14px,env(safe-area-inset-bottom))!important}.sidebar .brand{padding:4px 44px 14px 6px}.sidebar .nav-link{font-size:16px!important;min-height:46px;padding:10px!important}.sidebar .bereiche{display:grid}
  .mobile-bottom-bar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none}.mobile-tab,.mobile-bottom-bar .mobile-menu{font-size:12px!important;min-height:52px!important}.mobile-tab-icon{width:46px;height:28px;border-radius:9px}.mobile-tab-icon svg{width:21px;height:21px}
  form.geaendert .speichern{bottom:calc(76px + env(safe-area-inset-bottom));margin-inline:-6px}
- body.is-start main{padding:0 16px!important}.start{min-height:calc(100dvh - 84px);justify-content:flex-start;padding:calc(22px + env(safe-area-inset-top)) 0 24px}.start header{margin-bottom:18px;gap:12px}.start header img{width:36px;height:36px}.start-karten{grid-template-columns:minmax(0,1fr);gap:14px}.start-karte{flex-direction:row;min-height:136px}.start-bild{width:40%;height:auto;flex:0 0 40%;padding:10px 0 0}.start-bild .figur{width:100%;height:auto;max-width:150px}.start-text{align-content:center;padding:14px 16px}.start-text strong{font-size:24px}
+ body.is-start main{padding:0 16px!important}.start{min-height:calc(100dvh - 84px);justify-content:flex-start;padding:calc(22px + env(safe-area-inset-top)) 0 24px}.start header{margin-bottom:18px;gap:12px}.start header img{width:36px;height:36px}.start-karten{grid-template-columns:minmax(0,1fr);gap:14px}.start-karte{flex-direction:row;min-height:136px}.start-bild{width:40%;height:auto;flex:0 0 40%;padding:10px 0 0}.start-bild .figur{width:100%;height:auto;max-width:134px}.start-text{align-content:center;padding:14px 16px}.start-text strong{font-size:24px}
  .home-kopf{padding:18px 16px 0;min-height:120px;gap:8px}.home-kopf p{font-size:15px!important;margin-bottom:16px}.home-kopf>div:first-child{min-width:0}.home-figuren{flex:0 0 auto}.home-figuren .figur{width:78px}.home-figuren .figur+.figur{margin-left:-14px}
  .metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}.metric{padding:13px 15px}.metric strong{font-size:27px}
  .bot-card{min-height:160px}.bot-card-text{padding:17px 0 17px 17px}.bot-card h2{font-size:25px!important}
@@ -172,3 +172,51 @@ html[data-reduced-motion=true] :is(.start-karte,.weg,input.schalter,input.schalt
 #toast.error{background:#8f2f2b;color:#fff;border-color:#8f2f2b;border-left-color:#ffc2b5}
 
 @media(max-width:800px),(max-height:520px) and (pointer:coarse){button:not(.studio-info):not(.identity-id):not(.textknopf),.knopf{min-height:44px}}
+
+/* Was die Bereiche können: drei Punkte auf jeder Karte der Auswahl, zwei Karten auf der Startseite */
+.start-text ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:3px}.start-text li{display:flex;gap:10px;align-items:baseline;font-size:15px;line-height:1.4}.start-text li::before{content:"";flex:0 0 8px;height:8px;border-radius:2.5px;background:var(--punkt,var(--accent));transform:translateY(-1px)}
+.start-karte{--punkt:color-mix(in srgb,var(--thema) 72%,var(--text))}
+.home-fehlt .wege{margin-bottom:22px;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))}.home-kann h2,.home-fehlt h2{margin-bottom:12px}.home-kann .grid-2{align-items:stretch}.home-kann-karte{display:flex;flex-direction:column}
+.home-kann-karte ul{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:10px}.home-kann-karte li{display:flex;gap:12px;align-items:flex-start;line-height:1.45}.home-kann-karte li .icon,.home-kann-karte li svg{flex:0 0 21px;width:21px;height:21px;color:var(--accent)}
+.home-kann-karte .button-row{margin-top:auto}
+@media(max-width:800px),(max-height:520px) and (pointer:coarse){
+ .start-text ul{margin-top:4px;gap:1px}.start-text li{font-size:14px}.start-karte .start-text>span{font-size:14px;line-height:1.4}
+ .home-kann-karte .button-row{display:grid;grid-template-columns:minmax(0,1fr)}.home-kann-karte li{font-size:15px}.home-kann-karte ul{gap:8px;margin-bottom:15px}
+ .home-kann .grid-2{gap:14px}
+}
+@media(max-height:520px) and (min-width:640px) and (pointer:coarse){.start-karte .start-bild{height:104px;flex-basis:104px}.start-karte .start-text>span{display:none}.home-kann .grid-2{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+
+/* Echte Logos: immer auf hellem oder ruhigem Grund, denn ihre Farben vertragen kein buntes Feld. Der Name steht daneben. */
+.bereich-logos{display:inline-flex;align-items:center;gap:10px;flex:none}.bereich-logos .plattform-logo{width:24px;height:24px}
+.start-bild{position:relative}.start-bild .bereich-logos{position:absolute;left:14px;top:14px;padding:7px 9px;border-radius:10px;background:#fff}
+.thema-kopf .bereich-logos{padding:7px 9px;border-radius:10px;background:#fff}
+.status-zeile>.plattform-logo{width:24px;height:24px}.weg .icon .plattform-logo{width:22px;height:22px}
+/* Wer macht was: Passt es nicht in eine Zeile, bricht es zwischen den Sätzen um. */
+.wer-was{color:var(--muted)}.wer-was span{display:inline-block}.home-kann>h2{margin-bottom:2px}.home-kann>.wer-was{margin:0 0 12px}
+.start-fuss{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}
+@media(max-width:800px),(max-height:520px) and (pointer:coarse){.start header p{font-size:15px;margin-top:3px}.start-bild .bereich-logos{left:9px;top:9px;gap:7px;padding:5px 7px;border-radius:8px}.start-bild .plattform-logo{width:18px;height:18px}.start-fuss>span{flex:1 1 100%}.start-fuss .textknopf{padding-left:0}}
+
+/* Themen: eine Farbe und eine Figur je Thema (THEMEN in bereiche.js). Die Farben der Themen stehen in stil.css.
+   Hier stehen die drei Bereiche. Discord ist selbst ein Thema. Social Media und Allgemein haben eigene Töne, die keinem Thema gleichen. */
+:root{--bereich-social:#f5bf98;--bereich-allgemein:#a9e4ee}
+html:is([data-theme=dark],[data-theme=midnight],[data-theme=graphite]){--bereich-social:#d6a27d;--bereich-allgemein:#90c9d4}
+[data-thema=social]{--thema:var(--bereich-social)}[data-thema=allgemein]{--thema:var(--bereich-allgemein)}
+/* Schmale Karten bei der Auswahl: etwas kleiner, damit das Logo nicht auf Ultrons Ohr liegt. */
+@media(min-width:801px) and (max-width:1000px) and (min-height:521px){.start-bild .figur{height:74%}}
+/* Große Karte: oben die Farbe mit der Figur, darunter bleibt alles auf der ruhigen Fläche. */
+.panel.karte-thema{border:0}
+.thema-kopf{--rand:var(--luft-innen,22px);display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:calc(-1*var(--rand)) calc(-1*var(--rand)) 20px;padding:18px var(--rand) 0;border-radius:14px 14px 0 0;overflow:hidden;background:var(--thema);color:var(--thema-tinte)}
+.thema-kopf>div{align-self:center;min-width:0;padding-bottom:18px}.thema-kopf h3{font:var(--titel,800) var(--t3,23px)/1.12 var(--display);letter-spacing:var(--eng);margin:0 0 6px;overflow-wrap:break-word}.thema-kopf p{margin:0;color:inherit}
+.thema-kopf .figur{width:132px;flex:0 0 132px;margin-bottom:-12px}.thema-kopf .s-schild{background:#ffffffa6;color:var(--thema-tinte)}
+/* Kachel: Der Text endet immer vor der Figur. Breit steht sie daneben, schmal darunter. Den Platz dafür hält eine leere Zeile frei. */
+.weg[data-thema] small{margin-right:112px;text-wrap:balance}#content .weg.weg[data-thema]{display:flex;flex-direction:column;align-items:stretch;gap:0}
+.wege-zwei .weg[data-thema] small{margin-right:0}.wege-zwei .weg[data-thema]::after{content:"";display:block;flex:0 0 88px}
+@media(min-width:941px) and (max-width:1250px){#content .wege-zwei .weg.weg[data-thema]{padding:13px 12px}#content .wege-zwei .weg.weg[data-thema] strong{font-size:16px}}
+@media(max-width:800px),(max-height:520px) and (pointer:coarse){
+ .thema-kopf{padding-top:14px;margin-bottom:16px;gap:10px}.thema-kopf>div{padding-bottom:14px}.thema-kopf .figur{width:104px;flex-basis:104px;margin:0 -6px -9px 0}
+ .weg[data-thema] small{margin-right:0}.weg[data-thema]::after{content:"";display:block;flex:0 0 84px}
+ /* Eine übrige Kachel ist so breit wie zwei. Dort steht die Figur wieder neben dem Text. */
+ #content .wege .weg.weg[data-thema]:nth-child(odd):last-child{min-height:138px}.weg[data-thema]:nth-child(odd):last-child small{margin-right:92px}.weg.weg[data-thema]:nth-child(odd):last-child::after{display:none}
+}
+/* Sehr schmal: lieber eine Kachel je Reihe, sonst brechen lange Wörter mitten durch. */
+@media(max-width:345px){#content .wege.wege.wege:has(>[data-thema]){grid-template-columns:minmax(0,1fr)}.wege .weg.weg[data-thema]::after{display:none}.weg[data-thema] small{margin-right:78px}#content .wege .weg.weg[data-thema]{min-height:138px}}

@@ -37,11 +37,13 @@ function wahlKnoepfe({name,label,wert='',optionen,klasse='',attr=''}){
 function sichtbar(name){return /[^\s\p{C}\u115f\u1160\u3164\uffa0\u2800]/u.test(String(name??''))?String(name):'';}
 /* Erstes Zeichen für das kleine Bild. [...text] zerschneidet keine Emojis. */
 function ersterBuchstabe(name){return ([...sichtbar(name).trim()][0]||'?').toUpperCase();}
+/* Eine Zeile, warum hier etwas grau ist. */
+function nurLesenSatz(text){return `<p class="read-note">${svgIcon('<rect x="5" y="11" width="14" height="9.500" rx="2"/><path d="M8 11V7.500a4 4 0 0 1 8 0V11"/>')}<span>${esc(text)}</span></p>`;}
 /* Formular nur zum Ansehen. Die i-Knöpfe bleiben benutzbar. */
 function formSperren(form,grund='Das darfst du nur ansehen. Basti kann es dir freigeben.'){
  if(!form)return;form.dataset.gesperrt='1';
  for(const el of $$('input,select,textarea,button',form))if(!el.classList.contains('studio-info'))el.disabled=true;
- form.insertAdjacentHTML('beforeend',`<p class="read-note">${esc(grund)}</p>`);
+ form.insertAdjacentHTML('afterbegin',nurLesenSatz(grund));
 }
 /* Nach Änderungen per Knopf (Zeile weg, Rolle dazu) dem Formular Bescheid geben. */
 function formGeaendert(form){form?.formularGeaendert?.();}

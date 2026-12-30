@@ -243,6 +243,11 @@ class SocialStore:
         if not found:
             raise schema.InputError("Diesen Eintrag gibt es nicht mehr. Bitte die Seite neu laden.")
 
+    def command_row(self, identity):
+        """(what is stored, counters) for the history of the owner, or None. With both a deleted command can come back exactly as it was."""
+        row = self.db.execute("SELECT data,created,uses FROM social_commands WHERE id=?", (identity,)).fetchone()
+        return (json.loads(row["data"]), {"created": row["created"], "uses": row["uses"]}) if row else None
+
     def used(self, identity):
         with self.db:
             self.db.execute("UPDATE social_commands SET uses=uses+1 WHERE id=?", (identity,))
@@ -369,6 +374,10 @@ class SocialStore:
         with self.db:
             if not self.db.execute("UPDATE social_viewers SET regular=? WHERE platform=? AND user_id=?", (int(bool(on)), platform, user_id)).rowcount:
                 raise schema.InputError("Diese Person hat noch nie im Chat geschrieben.")
+
+    def is_regular(self, platform, user_id):
+        row = self.db.execute("SELECT regular FROM social_viewers WHERE platform=? AND user_id=?", (platform, user_id)).fetchone()
+        return bool(row and row["regular"])
 
     def regulars(self):
         return [dict(r) for r in self.db.execute("SELECT platform,user_id,name,messages,last_seen FROM social_viewers WHERE regular=1 ORDER BY lower(name)")]

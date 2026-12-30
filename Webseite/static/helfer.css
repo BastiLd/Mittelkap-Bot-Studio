@@ -69,9 +69,10 @@ details.helfer-frage{margin:0;padding:0;border:0;border-bottom:1px solid color-m
  body.helfer-offen:not(.is-start) .main-wrap .grid-2:not(.bot-pair){grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:800px),(max-height:520px) and (pointer:coarse){
- .helfer-knopf{right:calc(12px + env(safe-area-inset-right));bottom:calc(80px + env(safe-area-inset-bottom));flex-direction:column;gap:1px;width:62px;min-height:62px!important;padding:5px!important;border-radius:15px;font-size:12px!important;line-height:1.15}
- .helfer-knopf .helfer-kopf{width:38px;height:38px}.helfer-knopf-text{font-size:0}.helfer-knopf-text::after{content:"Hilfe";font-size:13px}
- .helfer-knopf.beiseite{--helfer-seite:calc(100% - 21px)}.helfer-knopf .helfer-kopf{transition:transform .28s}.helfer-knopf.beiseite .helfer-kopf{transform:translate(-9px,8px)}.helfer-knopf.beiseite .helfer-knopf-text{visibility:hidden}
+ /* Nur das Bild: So verdeckt er am wenigsten. Den Namen lesen Vorleser weiter vor. Liegt er auf Text, schaut nur noch der Rand hervor. */
+ .helfer-knopf{right:calc(10px + env(safe-area-inset-right));bottom:calc(80px + env(safe-area-inset-bottom));justify-content:center;gap:0;width:50px;min-height:50px!important;padding:3px!important;border-radius:13px}
+ .helfer-knopf .helfer-kopf{width:40px;height:40px;border-radius:9px;transition:transform .28s}.helfer-knopf-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .helfer-knopf.beiseite{--helfer-seite:calc(100% - 17px)}.helfer-knopf.beiseite .helfer-kopf{transform:translateX(-5px)}
  body.is-start .helfer-knopf{bottom:calc(16px + env(safe-area-inset-bottom))}
  .main-wrap main{padding-bottom:calc(158px + env(safe-area-inset-bottom))!important}body.is-start .main-wrap main{padding-bottom:84px!important}
  .helfer{z-index:90;left:0;width:auto;top:calc(var(--helfer-oben,0px) + env(safe-area-inset-top) + 10px);bottom:auto;height:calc(var(--helfer-hoch,100dvh) - env(safe-area-inset-top) - 10px);border:1px solid var(--line);border-width:1px 0 0;border-radius:18px 18px 0 0;overflow:hidden;box-shadow:0 -10px 0 100vmax #0009}

@@ -645,6 +645,15 @@ class Writing(Case):
         self.assertEqual(await self.do("say", text="Ersatz"), (True, ""))
         self.assertEqual(self.fake.texts("UCstreamer"), ["Jarvis: Ersatz"], "Darf das Bot-Konto nicht, schreibt der Kanal.")
 
+    async def test_a_bot_that_is_off_does_not_lend_his_account(self):
+        await self.on_air(KANAL, ULTRON)
+        self.store.change_settings({"bots": {"youtube": {"ultron": False}, "twitch": {"jarvis": False}}})
+        await self.do("say", text="Hallo")
+        self.assertEqual((self.fake.texts("UCultron"), self.fake.texts("UCstreamer")), ([], ["Jarvis: Hallo"]))
+        self.store.change_settings({"bots": {"youtube": {"ultron": True}}})
+        await self.do("say", text="Wieder da")
+        self.assertEqual(self.fake.texts("UCultron"), ["Jarvis: Wieder da"])
+
     async def test_trouble_with_a_bot_account_does_not_disturb_the_channel(self):
         self.vault.set_token(JARVIS, {**self.fake.tokens_for("jarvis"), "account_id": "", "account_name": ""})
         self.fake.trouble("GET", "channels", (403, "raetselhaft"))
@@ -689,6 +698,19 @@ class Writing(Case):
         self.assertEqual(len(times), 23)
         self.assertTrue(all(b - a >= 29 for a, b in zip(times, times[10:])), "Höchstens zehn in dreißig Sekunden.")
         self.assertLess(self.clock() - begin, 90)
+
+    async def test_the_emergency_stop_also_stops_what_still_waits(self):
+        await self.on_air()
+        for number in range(10):
+            await self.do("say", text=f"Text {number}")
+        waiting = asyncio.ensure_future(self.bot.attempt(Action("say", "youtube", text="Zu spät")))  # Its turn comes in half a minute.
+        await asyncio.sleep(.02)
+        self.assertFalse(waiting.done())
+        self.store.change_settings({"aktiv": False})
+        await self.clock.run(35)
+        self.assertEqual(await waiting, (False, "Jarvis wurde inzwischen ausgeschaltet."))
+        self.assertEqual(await self.do("say", text="Vom Knopf", website=True), (True, ""))  # As before.
+        self.assertEqual(self.fake.texts()[10:], ["Jarvis: Vom Knopf"])
 
     async def test_errors_in_plain_words(self):
         await self.on_air()

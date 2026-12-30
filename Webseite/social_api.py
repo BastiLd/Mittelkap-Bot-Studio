@@ -19,7 +19,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from botapp.dashboard_auth import AuthorizationError, has, require
+from botapp.dashboard_auth import AuthorizationError, allow, begin, has, require
 from social import schema
 from social.store import JOB_EXPIRES, SocialStore
 from social.vault import Vault
@@ -29,15 +29,29 @@ SMALL_BODY, SETTINGS_BODY = 16 * 1024, 200 * 1024
 PROBE_SESSIONS, PROBE_SECONDS = 100, 3600
 ENTRY_NAMES = 500
 OFFLINE = "Der Chat-Bot läuft gerade nicht. Sobald er wieder an ist, klappt das hier."
-# kind -> permission. Only these orders ever reach the chat worker.
+# Order -> rights of which at least one is needed to begin with; order_rights() names the exact ones. Only these orders ever reach the chat worker.
 ACTIONS = {
-    "say": "social.edit",
-    "pause": "social.moderate", "unpause": "social.moderate", "ban": "social.moderate", "unban": "social.moderate",
-    "gewinnspiel_start": "social.giveaway", "gewinnspiel_ende": "social.giveaway",
-    "gewinnspiel_neu": "social.giveaway", "gewinnspiel_abbruch": "social.giveaway",
-    "connect": "social.connect", "disconnect": "social.connect",
+    "say": ("social.sagen",),
+    "pause": ("social.pause.kurz", "social.pause.lang"), "unpause": ("social.pause.beenden",), "ban": ("social.bann",), "unban": ("social.entbannen",),
+    "gewinnspiel_start": ("social.gewinnspiel.starten",), "gewinnspiel_ende": ("social.gewinnspiel.ziehen",),
+    "gewinnspiel_neu": ("social.gewinnspiel.neu",), "gewinnspiel_abbruch": ("social.gewinnspiel.abbrechen",),
+    "connect": ("social.verbinden.twitch", "social.verbinden.youtube"), "disconnect": ("social.trennen",),
 }
-ITEMS = {"commands": "save_command", "timers": "save_timer", "links": "save_link"}
+SHORT_PAUSE = 600  # Seconds. Everything longer is a long pause.
+# Kind -> how it is saved, how it is checked, and the middle of its rights ("social.befehle.neu").
+ITEMS = {"commands": ("save_command", schema.validate_command, "befehle"), "timers": ("save_timer", schema.validate_timer, "timer"),
+         "links": ("save_link", schema.validate_link, "links")}
+# Every setting has exactly one right. Inside "schutz" it depends on the field; the numbers and steps are the rule itself.
+SETTING_RIGHTS = {
+    "aktiv": "social.anaus", "bots": "social.bots.schalten", "aufgaben": "social.bots.aufgaben", "plaudern_aktiv": "social.bots.aufgaben",
+    "zuruf_aktiv": "social.zuruf", "zuruf_stufe": "social.zuruf", "ansagen": "social.texte", "ansagen_aktiv": "social.texte",
+    "kanalname": "social.einstellungen", "befehlszeichen": "social.einstellungen", "namen_zeigen": "social.einstellungen", "nur_wenn_live": "social.einstellungen",
+    "stammgast_ab_nachrichten": "social.stammgaeste", "nie_bestrafen": "social.schutz.ausnahmen",
+}
+GUARD_RIGHTS = {"aktiv": "social.schutz.schalten", "liste": "social.schutz.woerter", "erlaubt": "social.schutz.ausnahmen", "frei_ab": "social.schutz.ausnahmen"}
+# Who sees which setting: these four belong to every page, everything not named here is about Jarvis and Ultron.
+OPEN_SETTINGS = {"aktiv", "kanalname", "befehlszeichen", "nur_wenn_live"}
+SETTING_VIEWS = {"schutz": ("social.view.schutz",), "nie_bestrafen": ("social.view.schutz",), "stammgast_ab_nachrichten": ("social.view.schutz", "social.view.chat")}
 DAMAGED = "Eine gespeicherte Datei ist beschädigt. Sag bitte dem Bescheid, der den Server betreut."
 # Copied along from other pages. They break command names, links and keys, and nobody sees why.
 INVISIBLE = re.compile("[\u00ad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]")
@@ -144,12 +158,14 @@ def worker_view(store):
     return {"online": worker["online"], "updated": worker["updated"], "live": worker.get("live") or {}}
 
 
-def connections_view(store, private):
-    """`details` holds the code for connecting an account, so only people who may connect see it."""
-    result = []
+def connections_view(store, user):
+    """Every page shows whether something is connected. `details` holds the code for connecting an account, so only people who may connect it see it."""
+    names, result = has(user, "social.view.bots") or has(user, "social.connect"), []
     for row in store.connections():
         item = {key: row[key] for key in ("slot", "platform", "role", "label", "status", "account_name", "message", "updated")}
-        if private:
+        if not names:
+            item.update(account_name="", message="")
+        if has(user, "social.verbinden." + row["platform"]):
             item["details"] = {key: row["details"][key] for key in DETAIL_KEYS if key in row["details"]}
         result.append(item)
     return result
@@ -176,30 +192,52 @@ async def private_file(work, *args):
         raise ApiError(503, DAMAGED) from None
 
 
-async def apps_view(vault):
+async def apps_view(vault, platforms):
     def read():
-        return {platform: vault.public_app(platform) for platform in schema.PLATFORMS}
+        return {platform: vault.public_app(platform) for platform in platforms}
     try:
         return await private_file(read)
     except (ApiError, OSError):  # A damaged file must not hide the whole page.
-        return {platform: {"client_id": "", "has_secret": False} for platform in schema.PLATFORMS}
+        return {platform: {"client_id": "", "has_secret": False} for platform in platforms}
+
+
+def sees_setting(user, key):
+    return key in OPEN_SETTINGS or any(has(user, right) for right in SETTING_VIEWS.get(key, ("social.view.bots",)))
+
+
+def settings_view(settings, user):
+    return {key: value for key, value in settings.items() if sees_setting(user, key)}
+
+
+def regulars_view(store, user):
+    return {"regulars": store.regulars()} if has(user, "social.view.schutz") or has(user, "social.view.chat") else {}
+
+
+async def state_view(app, user):
+    """Everything this person may see, and nothing else: a part without its right is missing."""
+    store = app["social"]
+    result = {"worker": worker_view(store), "connections": connections_view(store, user), "settings": settings_view(store.settings(), user),
+              "catalog": schema.catalog(), "time": store.clock(), **regulars_view(store, user)}
+    for key, area, read in (("commands", "befehle", store.commands), ("timers", "timer", store.timers), ("links", "links", store.links),
+                            ("giveaways", "gewinnspiel", store.giveaways), ("log", "verlauf", store.logs), ("chat", "chat", store.chat)):
+        if has(user, "social.view." + area):
+            result[key] = read()
+    if has(user, "social.view.gewinnspiel"):
+        result.update(giveaway_view(store))
+    if has(user, "social.view.chat"):
+        result["pauses"] = pauses_view(store)
+    if has(user, "social.connect"):
+        apps = [platform for platform in schema.PLATFORMS if has(user, "social.zugang") or has(user, "social.verbinden." + platform)]
+        result["apps"] = await apps_view(app["vault"], apps)
+    return result
 
 
 @route
 async def state(request):
     user = signed_in(request)
     require(user, "social.view")
-    store, private = request.app["social"], has(user, "social.connect")
     forget_probes(request.app)
-    result = {
-        "worker": worker_view(store), "connections": connections_view(store, private),
-        "settings": store.settings(), "commands": store.commands(), "timers": store.timers(), "links": store.links(),
-        **giveaway_view(store), "giveaways": store.giveaways(), "pauses": pauses_view(store), "regulars": store.regulars(),
-        "chat": store.chat(), "log": store.logs(), "catalog": schema.catalog(), "time": store.clock(),
-    }
-    if private:
-        result["apps"] = await apps_view(request.app["vault"])
-    return web.json_response(result)
+    return web.json_response(await state_view(request.app, user))
 
 
 @route
@@ -211,10 +249,12 @@ async def live(request):
         raise schema.InputError("Der Chat konnte nicht geladen werden. Bitte lade die Seite neu.")
     store = request.app["social"]
     forget_probes(request.app)
-    return web.json_response({
-        "worker": worker_view(store), "connections": connections_view(store, has(user, "social.connect")),
-        "chat": store.chat(int(after), 200 if int(after) else 80), **giveaway_view(store), "pauses": pauses_view(store), "time": store.clock(),
-    })
+    result = {"worker": worker_view(store), "connections": connections_view(store, user), "time": store.clock()}
+    if has(user, "social.view.chat"):
+        result.update(chat=store.chat(int(after), 200 if int(after) else 80), pauses=pauses_view(store))
+    if has(user, "social.view.gewinnspiel"):
+        result.update(giveaway_view(store))
+    return web.json_response(result)
 
 
 # --- settings, commands, timers, links ------------------------------------------
@@ -222,14 +262,56 @@ def audit(request, user, operation, target=None, details=None):
     request.app["bus"].auth.audit(user, operation, target, details)
 
 
+def setting_right(path):
+    """A setting that somebody forgot to add above needs the strictest right."""
+    if path[:1] == ("schutz",):
+        return GUARD_RIGHTS.get(path[-1], "social.schutz.regeln")
+    return SETTING_RIGHTS.get(path[0] if path else "", "social.anaus")
+
+
+def setting_paths(value, path=()):
+    """The way to every single value: [("schutz", "links", "aktiv"), ...]."""
+    if isinstance(value, dict) and value:
+        return [found for key, item in value.items() for found in setting_paths(item, (*path, key))]
+    return [path]
+
+
+def at(settings, path):
+    for key in path:
+        settings = settings.get(key) if isinstance(settings, dict) else None
+    return settings
+
+
+def nobody_left(settings):
+    return not any(on for platform in settings.get("bots", {}).values() for on in platform.values())
+
+
 @route
 async def settings_change(request):
-    user = signed_in(request)
-    require(user, "social.edit")
+    """Forms send more than the one changed value. Only real changes count, each with its own right, and only they are saved."""
     patch = await read_json(request, SETTINGS_BODY)
-    settings = request.app["social"].change_settings(patch)
-    audit(request, user, "social_settings", None, {"fields": sorted(patch)})
-    return web.json_response({"settings": settings})
+    user, store = signed_in(request), request.app["social"]
+    mentioned = sorted({setting_right(path) for path in setting_paths(patch)})
+    begin(user, *mentioned)
+    old = store.settings()
+    new = schema.merge_settings(old, patch)
+    changed = [path for path in setting_paths(new) if at(new, path) != at(old, path)]
+    # A value the person cannot see counts as changed, otherwise the answer would tell whether a guess was right.
+    rights = {setting_right(path) for path in [*changed, *(path for path in setting_paths(patch) if not sees_setting(user, path[0]))]}
+    if nobody_left(new) and not nobody_left(old):
+        rights.add("social.anaus")  # Switching off one by one is the same as switching off everything.
+    if rights:
+        allow(user, *sorted(rights))
+    wanted = {}
+    for path in changed:
+        place = wanted
+        for key in path[:-1]:
+            place = place.setdefault(key, {})
+        place[path[-1]] = at(new, path)
+    if wanted:
+        old = store.change_settings(wanted)
+        audit(request, user, "social_settings", None, {"fields": sorted({path[0] for path in changed})})
+    return web.json_response({"settings": settings_view(old, user)})
 
 
 def existing(store, kind, identity):
@@ -240,31 +322,49 @@ def existing(store, kind, identity):
     return item
 
 
+def item_view(user, area, item):
+    return item if has(user, "social.view." + area) else {"id": item["id"]}
+
+
 @route
 async def item_create(request):
     user, kind = signed_in(request), request.match_info["kind"]
-    require(user, "social.edit")
-    item = getattr(request.app["social"], ITEMS[kind])(await read_json(request))
+    save, _, area = ITEMS[kind]
+    allow(user, f"social.{area}.neu")
+    store, data = request.app["social"], await read_json(request)
+    if data.get("main") is True and kind == "links" and store.links():
+        allow(user, "social.links.aendern")  # The old main link loses its place.
+    item = getattr(store, save)(data)
     audit(request, user, f"social_{kind}_create", item["id"], {"name": item["name"]})
-    return web.json_response({"item": item}, status=201)
+    return web.json_response({"item": item_view(user, area, item)}, status=201)
 
 
 @route
 async def item_update(request):
-    """Fields that are not sent stay as they are."""
+    """Fields that are not sent stay as they are. Switching on and off is a right of its own, everything else is changing."""
     user, kind = signed_in(request), request.match_info["kind"]
-    require(user, "social.edit")
+    save, check, area = ITEMS[kind]
+    change = f"social.{area}.aendern"
+    switch = change if kind == "links" else f"social.{area}.schalten"
     store, patch = request.app["social"], await read_json(request)
+    begin(user, *([switch, change] if set(patch) == {"enabled"} else [change, switch]))
     old = existing(store, kind, request.match_info["identity"])
-    item = getattr(store, ITEMS[kind])({**old, **patch}, old["id"])
-    audit(request, user, f"social_{kind}_update", item["id"], {"name": item["name"], "fields": sorted(set(patch) & set(old))})
-    return web.json_response({"item": item})
+    new = check({**old, **patch})
+    fields = {key for key in new if new[key] != old.get(key)}
+    # Somebody who does not see the entry must not find out by trying whether a guess was right.
+    asked = fields if has(user, "social.view." + area) else fields | set(patch) & set(new)
+    if asked:
+        allow(user, *sorted({switch if key == "enabled" else change for key in asked}))
+    if fields:
+        old = getattr(store, save)({**old, **{key: new[key] for key in fields}}, old["id"])
+        audit(request, user, f"social_{kind}_update", old["id"], {"name": old["name"], "fields": sorted(fields)})
+    return web.json_response({"item": item_view(user, area, old)})
 
 
 @route
 async def item_delete(request):
     user, kind = signed_in(request), request.match_info["kind"]
-    require(user, "social.edit")
+    allow(user, f"social.{ITEMS[kind][2]}.loeschen")
     store = request.app["social"]
     old = existing(store, kind, request.match_info["identity"])
     store.delete(kind, old["id"])
@@ -275,14 +375,14 @@ async def item_delete(request):
 @route
 async def regulars_change(request):
     user = signed_in(request)
-    require(user, "social.edit")
+    allow(user, "social.stammgaeste")
     data, store = await read_json(request), request.app["social"]
     platform = schema.choice(data.get("platform"), "Plattform", schema.PLATFORMS)
     person = one_line(data.get("user_id"), "Person", 100)
     on = schema.flag(data.get("on"), "Stammgast")
     store.set_regular(platform, person, on)
     audit(request, user, "social_regular", f"{platform}:{person}", {"on": on})
-    return web.json_response({"ok": True, "regulars": store.regulars()})
+    return web.json_response({"ok": True, **regulars_view(store, user)})
 
 
 # --- orders for the chat worker ---------------------------------------------------
@@ -319,6 +419,47 @@ def action_payload(store, kind, data):
     return result
 
 
+def longer_pause(store, platform, name, seconds):
+    """A new pause takes the place of the running one, so a short one would end a long one early. Twitch also knows people by a second
+    name; as long as it is not certain who is meant, every longer pause there counts."""
+    later = [pause for pause in store.running_pauses() if pause["platform"] == platform and pause["ends"] > store.clock() + seconds + 5]
+    person = store.viewer(platform, name)
+    return any(not person or person["user_id"] == pause["user_id"] or pause["name"].casefold() == name.casefold() for pause in later)
+
+
+def banned(store, platform, name):
+    """Was the last thing that happened to this person a ban? Then every change of a pause would touch the ban."""
+    rows = store.db.execute("SELECT kind,user FROM social_log WHERE platform=? AND kind IN ('bann','entbannt') ORDER BY id DESC LIMIT 1000", (platform,))
+    return next((row["kind"] == "bann" for row in rows if row["user"].casefold() == name.casefold()), False)
+
+
+def order_rights(store, kind, payload):
+    """(rights, sentence in front of the refusal). For the platforms, ending a pause and lifting a ban are the same thing, so each one
+    must not become the other."""
+    if kind in {"pause", "unpause"} and banned(store, payload["platform"], payload["name"]):
+        return [ACTIONS[kind][-1 if payload.get("seconds", 0) > SHORT_PAUSE else 0], "social.entbannen"], f"{payload['name']} ist gesperrt. "
+    if kind == "pause":
+        right = "social.pause.kurz" if payload["seconds"] <= SHORT_PAUSE else "social.pause.lang"
+        if longer_pause(store, payload["platform"], payload["name"], payload["seconds"]):
+            return [right, "social.pause.beenden"], f"{payload['name']} hat vielleicht schon eine längere Pause. Mit einer kürzeren wäre sie früher vorbei. "
+        return [right], ""
+    if kind in {"unpause", "unban"}:
+        paused = store.find_pause(payload["platform"], payload["name"])
+        if kind == "unpause" and not paused:
+            return ["social.pause.beenden", "social.entbannen"], f"{payload['name']} hat gerade keine Pause. Vielleicht ist die Person gesperrt. "
+        if kind == "unban" and paused:
+            return ["social.entbannen", "social.pause.beenden"], f"{payload['name']} hat gerade eine Pause. "
+    return [ACTIONS[kind][0]], ""
+
+
+def allow_order(user, store, kind, payload):
+    rights, reason = order_rights(store, kind, payload)
+    try:
+        allow(user, *rights)
+    except AuthorizationError as exc:
+        raise AuthorizationError(reason + str(exc)) from None
+
+
 def done_here(store, kind, payload, actor, text):
     """An order the website could carry out by itself. The page reads the result like any other order."""
     identity = store.add_job(kind, payload, actor)
@@ -332,13 +473,14 @@ async def action_create(request):
     kind = data.get("kind")
     if not isinstance(kind, str) or kind not in ACTIONS or kind in {"connect", "disconnect"}:
         raise schema.InputError("Diese Aktion gibt es nicht.")
-    require(user, ACTIONS[kind])
+    begin(user, *ACTIONS[kind])
     if not isinstance(data.get("payload"), dict):
         raise schema.InputError("Bitte die Felder ausfüllen.")
     if data.get("confirm") is not True:
         raise schema.InputError("Bitte die Aktion zuerst bestätigen.")
     store, actor = request.app["social"], user["display_name"]
     payload = action_payload(store, kind, data["payload"])
+    allow_order(user, store, kind, payload)
     details = {key: payload[key] for key in ("platform", "platforms", "persona", "name", "seconds", "id", "prize") if key in payload}
     if not store.worker()["online"]:
         if kind != "gewinnspiel_abbruch":
@@ -357,10 +499,12 @@ async def action_create(request):
 async def action_status(request):
     user, store = signed_in(request), request.app["social"]
     job = store.job(checked_id(request.match_info["identity"]))
-    needed = ACTIONS.get(job["kind"], "social.view") if job else "social.view"
-    # Whoever may give an order may also read its result. Account connections stay private.
-    if needed == "social.connect" or not has(user, "social.view"):
-        require(user, needed)
+    # Whoever may give such an order may read its result, and whoever sees that part of the chat anyway. Account connections stay private.
+    kind = job["kind"] if job else ""
+    readers = ("social.connect",) if kind in {"connect", "disconnect"} else ("social.view.gewinnspiel", "social.giveaway") if kind.startswith("gewinnspiel") else (
+        ("social.view.chat", *ACTIONS[kind]) if kind in ACTIONS else ("social.view",))
+    if not any(has(user, right) for right in readers):
+        require(user, readers[0])
     if not job:
         raise ApiError(404, "Diesen Auftrag gibt es nicht mehr.")
     status, text = job["status"], str((job["result"] or {}).get("text") or "")
@@ -412,7 +556,7 @@ def pasted_key(value, label, platform, *, secret):
 @route
 async def app_save(request):
     user, platform = signed_in(request), request.match_info["platform"]
-    require(user, "social.connect")
+    allow(user, "social.zugang")
     if platform not in schema.PLATFORMS:
         raise ApiError(404, "Diese Plattform gibt es hier nicht.")
     data, vault = await read_json(request), request.app["vault"]
@@ -440,11 +584,14 @@ async def wanted_slot(request):
 
 @route
 async def connect(request):
-    user = signed_in(request)
-    require(user, "social.connect")
+    begin(signed_in(request), *ACTIONS["connect"])
     slot, store = await wanted_slot(request), request.app["social"]
     platform = schema.SLOTS[slot][0]
+    # A new account takes the place of the connected one, so that is disconnecting as well.
+    rights = ["social.verbinden." + platform, *(["social.trennen"] if store.connection(slot)["status"] == "verbunden" else [])]
+    allow(signed_in(request), *rights)
     app = await private_file(request.app["vault"].public_app, platform)
+    user = signed_in(request)  # Reading the file took a moment. The account may have been locked meanwhile.
     # Google always asks for the secret. A public Twitch app has none.
     if not app["client_id"] or (platform == "youtube" and not app["has_secret"]):
         raise ApiError(409, f"Trag zuerst die Zugangsdaten für {schema.PLATFORMS[platform]} ein. Danach kannst du das Konto verbinden.")
@@ -458,8 +605,12 @@ async def connect(request):
 @route
 async def disconnect(request):
     user = signed_in(request)
-    require(user, "social.connect")
+    begin(user, *ACTIONS["disconnect"], *ACTIONS["connect"])
     slot, store = await wanted_slot(request), request.app["social"]
+    row = store.connection(slot)
+    # Whoever asked for a code may also give up again, as long as no account was connected there before.
+    waiting = row["status"] == "wartet" and not row["account_id"] and has(user, "social.verbinden." + row["platform"])
+    allow(user, "social.verbinden." + row["platform"] if waiting else "social.trennen")
     if store.worker()["online"]:
         identity = store.add_job("disconnect", {"slot": slot}, user["display_name"])
         audit(request, user, "social_disconnect", slot, {"job": identity})
@@ -533,7 +684,7 @@ def probe_result(value, reloaded):
 
 @route
 async def probe_send(request):
-    require(signed_in(request), "social.view")
+    allow(signed_in(request), "social.probe")
     data = await read_json(request)
     text = one_line(data.get("text"), "Nachricht", 500)
     name = one_line(data.get("name") or "Du", "Name", 60).lstrip("@ ") or "Du"
@@ -545,7 +696,7 @@ async def probe_send(request):
 
 @route
 async def probe_wait(request):
-    require(signed_in(request), "social.view")
+    allow(signed_in(request), "social.probe")
     seconds = schema.whole((await read_json(request)).get("seconds"), "Sekunden", 1, 86400)
     key, chat, reloaded = await own_probe(request)
     return probe_result(await probe_step(request.app, key, chat.wait, seconds), reloaded)
@@ -553,7 +704,7 @@ async def probe_wait(request):
 
 @route
 async def probe_reset(request):
-    require(signed_in(request), "social.view")
+    allow(signed_in(request), "social.probe")
     await own_probe(request, fresh=True)
     return web.json_response({"ok": True, "messages": []})
 

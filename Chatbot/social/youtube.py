@@ -796,12 +796,13 @@ class YouTubeConnector:
             self.wake.set()
         return self.chat
 
-    def _speakers(self, persona):
-        """The persona's own account, then the other bot, then the channel -> (account, is it only this persona's)"""
+    def _speakers(self, persona, on):
+        """The persona's own account, then the other bot, then the channel -> (account, is it only this persona's)
+        A bot that is switched off here does not lend his account either: his name would stand next to the message."""
         result = []
         for slot in (f"youtube:{persona}", ULTRON if persona == "jarvis" else JARVIS):
             account = self.accounts.get(slot)
-            if account and account.id and not account.trouble:
+            if account and account.id and not account.trouble and on[slot.partition(":")[2]]:
                 shared = sum(a.id == account.id for a in self.accounts.values()) > 1
                 result.append((account, slot == f"youtube:{persona}" and not shared))
         return [*result, (self._kanal(), False)]
@@ -814,25 +815,30 @@ class YouTubeConnector:
             return False, self._used_up("YouTube erlaubt heute fast nichts mehr. Den Rest hebe ich für Pausen auf.")
         if not await self._live_chat():
             return False, NOT_LIVE
-        show, name = self.store.settings()["namen_zeigen"], f"{schema.PERSONAS.get(action.persona, 'Jarvis')}: "
-        for account, own in self._speakers(action.persona):
+        settings, name = self.store.settings(), f"{schema.PERSONAS.get(action.persona, 'Jarvis')}: "
+        show = settings["namen_zeigen"]
+        for account, own in self._speakers(action.persona, settings["bots"]["youtube"]):
             named = (show == "immer" or show == "auto" and not own) and not text.startswith(name)
             try:
                 async with account.writing:
-                    await self._insert(account, shorten((name if named else "") + text))
-                return True, ""
+                    if await self._insert(account, shorten((name if named else "") + text), action):
+                        return True, ""
+                return False, f"{schema.PERSONAS[action.persona]} wurde inzwischen ausgeschaltet."
             except (LoginDead, YouTubeError) as error:
                 refused = isinstance(error, LoginDead) or error.has("forbidden", "insufficientPermissions", "MISSING_REQUIRED_FIELD")
                 if account.slot == KANAL or not refused:  # The channel's own account may always write.
                     raise
 
-    async def _insert(self, account, text):
+    async def _insert(self, account, text, action):
+        """-> False if somebody switched the bot off while the message was waiting."""
         for attempt in (1, 2):
             while len(account.sent_at) >= SEND_MOST:
                 rest = account.sent_at[0] + SEND_WINDOW - self.clock()
                 if rest > 0:
                     await self.sleep(rest)
                 account.sent_at.popleft()
+            if not schema.may_say(self.store.settings(), "youtube", action):
+                return False
             chat = self.chat
             if not chat:
                 raise YouTubeError(403, ["liveChatEnded"])
@@ -853,7 +859,7 @@ class YouTubeConnector:
             mark.id = str(data.get("id") or "")
             if mark.id:
                 self.sent_ids.append(mark.id)
-            return
+            return True
 
     async def _delete(self, action):
         if not action.message_id:

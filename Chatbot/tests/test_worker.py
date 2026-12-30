@@ -4,12 +4,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import random
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -20,7 +22,7 @@ sys.path[:0] = [str(CHATBOT), str(Path(__file__).resolve().parent)]
 import bot  # noqa: E402
 from fake_twitch import CLIENT_ID, JARVIS, KANAL, MODERATOR, ULTRON, VIEWER, FakeTwitch  # noqa: E402
 from social import twitch, worker  # noqa: E402
-from social.core import Action, StreamInfo  # noqa: E402
+from social.core import Action, ChatMessage, StreamInfo  # noqa: E402
 from social.engine import Engine  # noqa: E402
 from social.store import SocialStore  # noqa: E402
 from social.vault import Vault  # noqa: E402
@@ -145,6 +147,28 @@ class Chat(Case):
         await asyncio.sleep(.1)
         self.assertEqual(len(self.fake.messages), 1)       # The bot does not answer itself.
         self.assertEqual([row["note"] for row in self.store.chat()], ["", "bot"])
+
+    async def test_the_emergency_stop_also_stops_what_still_waits(self):
+        """Without the rights of a moderator Twitch only takes one message per second. "Still" has to mean still, not in twenty seconds."""
+        self.fake.moderators.add(MODERATOR)
+        self.sign_in(kanal=KANAL, jarvis=JARVIS)
+        self.store.save_command({"name": "regeln", "reply": "Seid nett. {zufall:1-99999}"})
+        for switch in ({"aktiv": False}, {"bots": {"twitch": {"jarvis": False, "ultron": False}}}):
+            with self.subTest(switch=switch), patch.object(sys.modules[__name__], "FAST", replace(FAST, say_gap=.4)):
+                await self.begin()
+                before = len(self.fake.messages)
+                for _ in range(6):
+                    await self.fake.chat(MODERATOR, "!regeln")
+                await self.until(lambda: len(self.fake.messages) > before)
+                self.store.change_settings(switch)
+                sent = len(self.fake.messages)
+                await self.until(lambda: not self.worker.running)
+                self.assertLessEqual(len(self.fake.messages), sent + 1)  # One may just have been on its way.
+                self.assertGreaterEqual(sum("!regeln" == row["text"] for row in self.store.chat()), 6)
+                if "aktiv" in switch:  # A button of the website still works, as before.
+                    self.assertEqual(await self.order("say", text="Gleich geht es weiter", persona="jarvis"), ("done", "Die Nachricht ist im Chat."))
+                await self.end()
+                self.store.change_settings({"aktiv": True})
 
     async def test_pause_and_its_end_with_two_personas(self):
         self.fake.moderators.update([JARVIS, ULTRON])
@@ -290,6 +314,108 @@ class Website(Case):
         status, text = await self.order("connect", slot="youtube:kanal")
         self.assertEqual(status, "error")
         self.assertIn("YouTube ist gerade nicht verfügbar", text)
+
+
+class Switches(Case):
+    """Jarvis and Ultron switched off for one platform while everything is running."""
+    async def test_the_switch_works_with_the_very_next_message(self):
+        self.sign_in(kanal=KANAL, ultron=ULTRON)
+        await self.begin()
+        await self.fake.chat(VIEWER, "kauft hier https://boese.example/x")
+        await self.written("entfernt")
+        self.worker.second = 60  # Even without the look once per second.
+        await asyncio.sleep(.1)
+        self.store.change_settings({"bots": {"twitch": {"ultron": False}}})
+        before = len(self.fake.messages)
+        await self.fake.chat(VIEWER, "kauft hier https://boese.example/y")
+        await self.fake.chat(KANAL, "Ultron, gib Max_Muster 1 Minute Pause")
+        told = await self.written("ausgeschaltet")
+        self.assertEqual((told["sender"], told["text"]), (KANAL, "Jarvis: Ultron ist hier ausgeschaltet. Das änderst du auf der Webseite."))
+        self.assertEqual((len(self.fake.messages), len(self.fake.deleted), self.fake.bans), (before + 1, 1, []))
+        status, text = await self.order_now("pause", platform="twitch", name="Max_Muster", seconds=60, reason="")
+        self.assertEqual((status, text), ("error", "Pausen gibt nur Ultron. Er ist auf Twitch ausgeschaltet. Das änderst du auf der Seite „Verbinden“."))
+
+    async def order_now(self, kind, **payload):
+        identity = self.store.add_job(kind, payload, "Basisteam")
+        self.worker._take_jobs()
+        job = await self.until(lambda: (j := self.store.job(identity)) and j["status"] in ("done", "error") and j)
+        return job["status"], job["result"]["text"]
+
+    async def test_a_pause_from_before_still_gets_its_end(self):
+        self.sign_in(kanal=KANAL, ultron=ULTRON)
+        await self.begin()
+        await self.fake.chat(VIEWER, "hallo")
+        await self.fake.chat(KANAL, "Ultron, gib Max_Muster 1 Minute Pause")
+        await self.written("hat jetzt")
+        self.store.change_settings({"bots": {"twitch": {"ultron": False}}})
+        self.offset += 61
+        end = await self.written("vorbei")
+        self.assertEqual((end["sender"], end["text"][:8]), (KANAL, "Jarvis: "))
+
+    async def test_only_the_other_platform_is_used_and_the_website_learns_it(self):
+        self.sign_in(kanal=KANAL)
+        await self.begin(self.other)
+        self.store.change_settings({"bots": {"youtube": {"ultron": False}}})
+        self.assertEqual(await self.order("say", persona="ultron", text="Hallo", platforms=[]), ("done", "Die Nachricht ist im Chat. Auf YouTube nicht, dort ist Ultron ausgeschaltet."))
+        self.assertEqual((self.texts(), self.other.done), (["Ultron: Hallo"], []))
+        self.assertEqual((await self.order("say", persona="ultron", text="Hallo", platforms=["youtube"]))[0], "error")
+
+    async def test_switched_off_while_the_order_is_waiting(self):
+        """The first order for a person holds up the second one; meanwhile Ultron is switched off."""
+        self.sign_in(kanal=KANAL)
+        self.other.delay = .2
+        await self.begin(self.other)
+        person = {"user_id": "UCmax", "user_name": "Max", "actor": "Basisteam"}
+        rows = [self.store.add_pause("youtube", "UCmax", "Max", seconds, "", "Basisteam") for seconds in (60, 600)]
+        self.worker.dispatch([Action("pause", "youtube", "ultron", seconds=60, pause_id=rows[0], **person)])
+        self.worker.dispatch([Action("pause", "youtube", "ultron", seconds=600, pause_id=rows[1], **person), Action("say", "youtube", "ultron", text="Max hat jetzt Pause", needs_success=True)])
+        await asyncio.sleep(.05)
+        self.store.change_settings({"bots": {"youtube": {"ultron": False}}})
+        await self.until(lambda: len(self.other.done) == 2)
+        self.assertEqual(self.other.done, [("pause", "Max"), ("say", "Die Pause für Max hat nicht geklappt. Ultron ist dort inzwischen ausgeschaltet.")])
+        self.assertEqual([p["seconds"] for p in self.store.running_pauses()], [60])
+
+    async def test_random_switching_with_slow_platforms(self):
+        """At the moment something reaches a platform, its bot is switched on there. Always."""
+        rng, seen, test = random.Random(5), {}, self
+
+        class Slow(OtherPlatform):
+            def __init__(self, platform):
+                super().__init__()
+                self.platform, self.stream = platform, StreamInfo(True, "Titel", "Spiel", 5, time.time() - 600, "Kanal")
+
+            async def perform(self, action):
+                on = test.store.settings()["bots"][self.platform]
+                test.assertTrue(on[action.persona], action)
+                key = (self.platform, action.persona, action.kind)
+                seen[key] = seen.get(key, 0) + 1
+                await asyncio.sleep(rng.random() * .004)
+                self.last_error = "Der Grund."
+                return rng.random() < .9
+
+        places = [Slow("twitch"), Slow("youtube")]
+        self.engine = Engine(self.store, rng=rng, clock=self.clock)
+        self.worker = worker.Worker(self.store, self.vault, places, self.engine, second=.005, beat=1)
+        self.halt = asyncio.Event()
+        self.task = asyncio.create_task(self.worker.run(self.halt))
+        self.addAsyncCleanup(self.end)
+        await asyncio.sleep(.02)
+        texts = ["ultron gib max 1 min pause", "ultron bann lisa", "jarvis entbann lisa", "!laufzeit", "!befehle", "schaut evil.com", "ultron hallo", "jarvis hallo", "ultron lösch die letzte nachricht von max",
+                 "jarvis heb die pause von max auf", "jarvis starte ein gewinnspiel für einen key 1 min", "!mitmachen", "jarvis zieh den gewinner"]
+        for number in range(int(os.environ.get("SCHALTER_NACHRICHTEN", "350"))):
+            place, (name, level) = rng.choice(places), rng.choice([("Chef", "besitzer"), ("Chef", "besitzer"), ("Max", "alle"), ("Lisa", "alle")])
+            place.on_message(ChatMessage(place.platform, f"n{number}", name.lower(), name, rng.choice(texts), level))
+            if rng.random() < .15:
+                self.store.change_settings({"bots": {rng.choice(("twitch", "youtube")): {rng.choice(("jarvis", "ultron")): rng.random() < .6}}})
+            if rng.random() < .1:
+                self.store.add_job(rng.choice(["say", "pause", "ban"]), {"persona": rng.choice(["jarvis", "ultron"]), "text": "Von der Webseite", "platforms": [], "platform": place.platform, "name": "Max", "seconds": 60}, "Basisteam")
+            self.offset += rng.choice([0, 1, 5])
+            await asyncio.sleep(rng.random() * .006)
+        await self.until(lambda: not self.worker.running)
+        self.assertFalse([r for r in self.records if "Fehler bei" in r], "a failed check inside perform would be reported here")
+        for platform in ("twitch", "youtube"):
+            for persona, kind in (("jarvis", "say"), ("ultron", "say"), ("ultron", "pause"), ("ultron", "delete")):
+                self.assertGreater(seen.get((platform, persona, kind), 0), 0, (platform, persona, kind))
 
 
 class Faults(Case):

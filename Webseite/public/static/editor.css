@@ -20,6 +20,8 @@ label.wahl-knopf{display:block;position:relative;margin:0;font-size:15px}
 .hinweis-zeile[hidden]{display:none}.hinweis-zeile p{margin:0;color:var(--text)}.hinweis-zeile>.quiet{flex:0 0 auto}
 form+.hinweis-zeile{margin:22px 0 0}.hinweis-zeile+.aufklapp{margin-top:12px}.hinweis-zeile.unten{margin:20px 0 0}
 .hinweis-text{color:var(--gold)!important;font-weight:600;margin:0 0 12px}
+.read-note{display:flex;align-items:center;gap:9px;grid-column:1/-1;margin:0 0 16px;padding:9px 13px;border:0;border-radius:var(--rund);background:var(--surface2);color:var(--text);font-size:14px!important;line-height:1.45}.read-note svg{flex:0 0 18px;width:18px;height:18px;color:var(--muted)}
+.nur-lesen label{color:var(--muted)}.nur-lesen :is(input:not(.schalter),select,textarea):disabled{opacity:.6}.wahl-knopf input:disabled+span,.ds-stueck input:disabled+span{opacity:.45;cursor:default}
 .beispiel{padding:14px 16px;margin:4px 0 20px;border-radius:var(--rund);background:var(--surface2);border:1px dashed var(--line)}
 .beispiel p{margin:3px 0 0;color:var(--text)}.beispiel.klein{margin:10px 0 24px;padding:10px 14px;font-size:14px!important;color:var(--text);white-space:pre-line;overflow-wrap:anywhere}
 .abstand{margin:14px 0}
@@ -121,17 +123,56 @@ code{font-family:var(--mono);font-size:.93em;overflow-wrap:anywhere}
 .zugaenge{list-style:none;margin:0;padding:0}.zugaenge>li{border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent);padding:12px 0}.zugaenge>li:last-child{padding-bottom:0}
 .zugang-zeile{display:flex;align-items:center;gap:14px}.zugang-name{flex:1;min-width:0}.zugang-name strong,.zugang-name small{display:block;overflow-wrap:anywhere}.zugaenge .gesperrt .zugang-name small{color:var(--bad)}
 .zugang-zeile .button-row{flex-wrap:nowrap}
-.zugang-form{margin:14px 0 8px;padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--surface2)}#zugang-neu-form .zugang-form{margin-bottom:18px}
-.zugang-form .aufklapp{background:var(--surface)}
-.pakete{border:0;margin:6px 0 14px;padding:0;min-width:0}.pakete legend{padding:0;margin-bottom:10px;font-size:17px;font-weight:600}
-.paket-karten{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px;margin-bottom:12px}.zugang-form .form-grid{grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}
-label.paket{position:relative;display:block;margin:0;cursor:pointer}.paket input{position:absolute!important;inset:0;width:100%!important;height:100%!important;min-height:0!important;margin:0;opacity:0;cursor:pointer;animation:none!important}
-.paket>span{display:block;height:100%;padding:13px 15px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.paket strong,.paket small{display:block}.paket small{font-weight:400;margin-top:2px}
-.paket:hover>span{border-color:var(--muted)}.paket input:checked+span{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.paket input:focus-visible+span{box-shadow:var(--fokus)}
-.rechte{columns:2 300px;column-gap:34px}.rechte .schalter-gruppe{break-inside:avoid}
-.zugang-form .passwort-zeile+.textknopf{align-self:flex-start;padding:2px 0;font-size:14px}
-.zugang-form form,.zugang-form .speichern{margin-top:14px}
+.zugang-zeile .button-row button{white-space:nowrap}
+.darf-gruppe{margin:16px 0 4px!important;font-size:15px}.darf-gruppe:first-child{margin-top:0!important}.darf-liste{columns:2 220px;column-gap:26px;margin:0 0 12px;padding:0 0 0 18px;font-size:14px}.darf-liste li{break-inside:avoid;padding:2px 0}
 .zugang-fertig{display:flex;align-items:center;gap:16px;padding:12px 18px;margin-bottom:16px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--good) 12%,var(--surface))}.zugang-fertig .figur{width:92px;flex:0 0 92px}.zugang-fertig pre{margin:8px 0 12px;font:14px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Fenster: Wer ist die Person und was darf sie? Oben und unten fest, nur die Mitte rollt. */
+html:has(#rechte-fenster[open]){overflow:hidden}
+dialog#rechte-fenster{width:min(1140px,calc(100vw - 48px))!important;max-width:none;height:min(920px,calc(100dvh - 48px));max-height:none!important;padding:0!important;overflow:hidden!important;border-radius:18px;background:var(--bg)}
+#rechte-fenster::backdrop{background:#0a100fa8}
+.rf{display:flex;flex-direction:column;height:100%;margin:0}
+.rf-kopf{display:flex;align-items:center;gap:16px;padding:18px 18px 16px 26px;background:var(--surface);border-bottom:1px solid var(--line)}
+.rf-kopf>div{flex:1;min-width:0}.rf-kopf h2{margin:0 0 3px;overflow-wrap:anywhere}.rf-kopf h2:focus{outline:0;box-shadow:none}.rf-kopf p{margin:0;font-size:16px;line-height:1.45;color:var(--text)}.rf-kopf>.icon-button{align-self:flex-start}
+.rf-inhalt{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr) 316px;grid-template-rows:auto 1fr;gap:0 26px;align-items:start;padding:22px 26px 30px}
+.rf-inhalt.rf-schmal{grid-template-columns:minmax(0,1fr)}.rf-inhalt.rf-schmal .rf-seite{grid-area:auto}.rf-ohne{margin:0 0 16px}
+.rf-oben{grid-area:1/1}details.aufklapp.rf-genau{grid-area:2/1;min-width:0;border:0;background:none}.rf-genau>summary{border:1px solid var(--line);background:var(--surface)}.rf-genau>.aufklapp-inhalt{padding:14px 0 0;border:0}.rf-genau>.aufklapp-inhalt>p.small{margin:0 0 2px;font-size:14px}.rf-seite{grid-area:1/2/3/3;min-width:0}
+.rf h3{font:400 23px/1.2 var(--display);letter-spacing:0;margin:0 0 12px}.rf-teil{margin-bottom:24px}.rf-person{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:0 20px;align-items:start}
+.rf .passwort-zeile+.textknopf{align-self:flex-start;padding:2px 0;font-size:14px}
+.pakete{border:0;margin:0 0 26px;padding:0;min-width:0}.pakete legend{padding:0;margin-bottom:4px;font:400 23px/1.2 var(--display)}.pakete>p{margin:0 0 12px;font-size:14px}
+.paket-karten{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+label.paket{position:relative;display:block;margin:0;cursor:pointer}.paket input{position:absolute!important;inset:0;width:100%!important;height:100%!important;min-height:0!important;margin:0;opacity:0;cursor:pointer;animation:none!important}
+.paket>span{display:flex;gap:12px;height:100%;padding:14px 15px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.paket>span>span{min-width:0}.paket strong,.paket small{display:block}.paket strong{line-height:1.3}.paket small{font-weight:400;margin-top:3px;color:var(--muted)}
+.paket .paket-zeichen{flex:0 0 24px}.paket-zeichen svg{display:block;width:24px;height:24px;color:var(--accent)}.paket .paket-zahl{margin-top:6px;color:var(--text)}
+.paket:hover>span{border-color:var(--muted)}.paket input:checked+span{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--surface));box-shadow:inset 0 0 0 1px var(--accent),var(--heben)}.paket input:focus-visible+span{box-shadow:var(--fokus)}
+.rf-suche{position:sticky;top:-22px;z-index:3;display:flex;align-items:center;gap:10px 18px;margin:0 -8px 4px;padding:10px 8px;background:var(--bg)}.rf-suche .ds-suche{position:relative;flex:1;min-width:0}.rf-suche .ds-suche svg{position:absolute;left:12px;top:50%;width:19px;height:19px;margin-top:-10px;color:var(--muted);pointer-events:none}.rf-suche .ds-suche input{width:100%;padding-left:40px}
+label.rf-nur{display:flex;flex-direction:row;align-items:center;gap:10px;margin:0;font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap}#rf-treffer{margin:0 0 4px}#rf-treffer:empty{display:none}
+.rf-bereich{margin:18px 0 8px;font-size:15px;font-weight:600;color:var(--muted)}#rf-gruppen>.rf-bereich:first-child{margin-top:6px}
+.rf-gruppe{margin:0 0 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.rf-gruppe-kopf{display:flex;align-items:center;gap:6px;padding-right:16px}
+.rf-auf{flex:1;min-width:0;justify-content:flex-start;gap:14px;min-height:64px;padding:9px 6px 9px 16px;border:0;background:transparent;text-align:left;font-family:inherit;border-radius:12px}html[data-theme] .rf-auf{box-shadow:none}html[data-theme] .rf-auf:focus-visible{box-shadow:var(--fokus)}.rf-auf:hover{background:color-mix(in srgb,var(--chrome) 60%,transparent)}
+.rf-auf::before{content:"";flex:0 0 9px;width:9px;height:9px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .18s}.rf-auf[aria-expanded=true]::before{transform:rotate(45deg) translate(-2px,-2px)}
+.rf-gruppe-name{flex:1;min-width:0}.rf-gruppe-name strong,.rf-gruppe-name small{display:block}.rf-gruppe-name small{font-weight:400;margin-top:1px}
+.rf-zahl{flex:0 0 auto;text-align:right;white-space:nowrap}.rf-zahl b{display:block;font-weight:600;font-size:14px}.ohne-recht .rf-zahl b{font-weight:400;color:var(--muted)}.rf-zahl small{display:flex;align-items:center;justify-content:flex-end;gap:4px;font-weight:400;color:var(--gold)}
+input[type=checkbox].schalter:indeterminate{background:color-mix(in srgb,var(--good) 38%,var(--chrome));border-color:var(--good)}input[type=checkbox].schalter:indeterminate::before{transform:translateX(10px);background:var(--good)}
+.gefiltert .rf-alle{display:none}.gefiltert .rf-gruppe-kopf{padding-right:10px}
+.rf-rechte{padding:2px 16px 4px 39px;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}.rf-recht[hidden]{display:none}
+.rf-recht .feld-kopf{flex-wrap:wrap;gap:3px 9px}.rf-recht .schalter-text{flex:1}.rf-recht .schalter:disabled{opacity:.4}
+.rf-vorsicht{display:inline-flex;align-items:center;gap:4px;padding:1px 7px 1px 5px;border-radius:6px;font-size:13px;line-height:1.45;color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,transparent)}.rf-vorsicht svg,.rf-zahl small svg{width:15px;height:15px;flex:0 0 15px}
+.rf-marke{font-size:13px;font-weight:600;color:var(--good)}.rf-marke.aus{color:var(--bad)}
+.schalter-text small.rf-grund{display:flex;gap:6px;align-items:flex-start;color:var(--text)}.rf-grund svg{width:15px;height:15px;flex:0 0 15px;margin-top:2px;color:var(--muted)}
+.rf-notiz{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin:8px 0 2px;padding:6px 12px;border-radius:9px;background:color-mix(in srgb,var(--accent) 11%,var(--surface));color:var(--text);font-size:14px;line-height:1.45}.rf-notiz[hidden]{display:none}.rf-notiz .textknopf{padding:5px 0;font-size:14px}.rf-gruppe>.rf-notiz{margin:0 16px 12px 39px}.pakete>.rf-notiz{margin-top:12px}
+.rf-seite .aufklapp:last-child{margin-bottom:0}.rf-seite .rf-person{grid-template-columns:minmax(0,1fr)}.rf-konto .schalter-zeile{padding-top:0}
+#rf-vorschau h4{margin:18px 0 4px;font-size:15px}#rf-vorschau h4:first-child{margin-top:0}#rf-vorschau h5{margin:9px 0 5px;font-size:13px;font-weight:400;color:var(--muted)}
+.rf-chips{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0}.rf-chips li{display:inline-flex;align-items:center;gap:6px;padding:4px 9px 4px 7px;border-radius:7px;background:color-mix(in srgb,var(--good) 15%,var(--surface));font-size:13px;line-height:1.3}.rf-chips svg{width:15px;height:15px;flex:0 0 15px}
+.rf-chips.rf-zu li{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+.rf-fuss{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:13px 26px;background:var(--surface);border-top:1px solid var(--line)}.rf-stand{color:var(--muted);font-size:15px}.rf-fuss.offen .rf-stand{color:var(--gold);font-weight:600}
+.rf-fehler{flex:1 0 100%;margin:0;color:var(--bad);font-weight:600}.rf-fehler:empty{display:none}
+.rf-nur-vorlesen{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(min-width:901px) and (min-height:860px){.rf-seite{position:sticky;top:0}}
+@media(max-width:1100px){.rf-inhalt{grid-template-columns:minmax(0,1fr) 280px;gap:0 20px}.paket-karten{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.rf-inhalt{display:block}.rf-seite{margin-bottom:24px}}
+@media(prefers-reduced-motion:reduce){.rf-auf::before{transition:none}}
 
 /* ---------- Nachrichten gestalten ---------- */
 .editor-wahl{display:grid;grid-template-columns:minmax(220px,340px) minmax(0,1fr);gap:8px 24px;align-items:end;padding:16px 22px}.editor-wahl .feld{margin:0}.editor-wahl p{margin:0 0 9px}
@@ -200,6 +241,8 @@ dialog#editor-marketplace[open]{display:flex;flex-direction:column}
  #editor-draft-status{position:absolute;right:14px;top:-13px;padding:1px 9px;border-radius:7px;border:1px solid var(--gold);background:var(--surface);font-size:13px}
  .editor-vorschau{display:none;position:fixed;z-index:7;left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));bottom:86px;max-height:min(62dvh,560px);border-color:var(--accent);box-shadow:0 14px 50px #0006}
  .vorschau-offen .editor-vorschau{display:block}
+ /* stil.css nimmt allen Tafeln Rand und Schatten. Diese hier liegt über dem Formular und braucht beides. */
+ #content #editor-layout #editor-vorschau{margin:0;border:1px solid var(--accent);box-shadow:0 14px 50px #0006}
 }
 @media(min-width:801px) and (max-width:1000px) and (min-height:521px){.editor-vorschau{left:272px;right:24px}}
 @media(max-width:800px),(max-height:520px) and (pointer:coarse){
@@ -217,7 +260,15 @@ dialog#editor-marketplace[open]{display:flex;flex-direction:column}
  .protokoll-kopf .wahl-taste{padding-inline:12px}
  .ereignis-kopf{flex-direction:column}.ereignis summary{min-height:44px}
  .designs{grid-template-columns:repeat(2,minmax(0,1fr))}.zugang-kopf{flex-wrap:wrap}.zugang-kopf .primary{width:100%}
- .zugang-zeile{flex-wrap:wrap}.zugang-zeile .button-row{width:100%;padding-left:54px}.zugang-form{padding:16px 14px;margin-inline:-6px}.rechte{columns:1}
+ .zugang-zeile{flex-wrap:wrap}.zugang-zeile .button-row{width:100%;padding-left:54px}
+ /* Am Handy füllt das Fenster den ganzen Schirm. */
+ dialog#rechte-fenster{width:100vw!important;height:100dvh;margin:0;border:0;border-radius:0}
+ .rf-kopf{gap:12px;padding:calc(12px + env(safe-area-inset-top)) 8px 12px 16px;align-items:flex-start}.rf-kopf .person-bild{flex-basis:42px;width:42px;height:42px;font-size:21px;border-radius:11px}.rf-kopf h2{font-size:23px;margin:0}.rf-kopf p{font-size:15px}
+ .rf-inhalt{padding:18px max(16px,env(safe-area-inset-right)) 26px max(16px,env(safe-area-inset-left))}.paket-karten{grid-template-columns:minmax(0,1fr);gap:9px}.paket>span{padding:12px 14px}.paket .paket-zahl{display:none}
+ .rf-suche{display:contents}.rf-suche .ds-suche{position:sticky;top:-18px;z-index:3;margin:0 -8px;padding:10px 8px;background:var(--bg)}.rf-suche .ds-suche svg{left:20px}label.rf-nur{flex-direction:row-reverse;justify-content:space-between;min-height:44px;margin-bottom:6px}
+ .rf-auf{padding-left:14px;gap:12px}.rf-gruppe-kopf{padding-right:14px}.rf-rechte{padding:2px 14px 4px}.rf-gruppe>.rf-notiz{margin-inline:14px}.rf-zahl small{font-size:12px}
+ .rf-notiz .textknopf{padding:11px 0}input[type=checkbox].schalter:indeterminate::before{transform:translateX(12px)}
+ .rf-fuss{padding:10px max(16px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));gap:8px 10px}.rf-fuss .primary{flex:1}.rf-stand{order:-1;flex:1 0 100%;font-size:14px}.rf-fuss:not(.offen) .rf-stand{display:none}
  .editor-wahl{padding:14px 17px!important}.editor-schritte button{padding:7px 4px;gap:7px}
  .editor-design{gap:14px}.editor-design img{width:44%}
  /* Rechts bleibt Platz für den Hilfe-Knopf, der dort um die Ecke schaut. */
@@ -229,5 +280,7 @@ dialog#editor-marketplace[open]{display:flex;flex-direction:column}
  .marketplace-detail{flex:0 0 auto;overflow:visible;padding:10px 16px calc(12px + env(safe-area-inset-bottom));border:0;border-top:1px solid var(--line)}.marketplace-detail img,.marketplace-detail>p,.marketplace-detail #marketplace-selected p,.design-wheel{display:none}.marketplace-detail h3{margin:0 0 8px}.marketplace-knoepfe{grid-template-columns:1fr 1fr;margin:0}.marketplace-knoepfe button{padding-inline:8px;font-size:14px}
 }
 /* Handy quer: wenig Höhe. Die Vorschau darf fast alles einnehmen. */
-@media(max-height:520px) and (pointer:coarse){.editor-leiste{bottom:62px}.editor-vorschau{bottom:130px;max-height:calc(100dvh - 142px)}.mod-karten,.person-liste{grid-template-columns:repeat(3,minmax(0,1fr))}.designs{grid-template-columns:repeat(5,minmax(0,1fr))}#editor-marketplace .marketplace-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}.marketplace-filters{grid-template-columns:2fr 1fr 1fr}.marketplace-filters>:first-child{grid-column:auto}.zugang-zeile{flex-wrap:nowrap}.zugang-zeile .button-row{width:auto;padding:0}}
+@media(max-height:520px) and (pointer:coarse){.editor-leiste{bottom:62px}.editor-vorschau{bottom:130px;max-height:calc(100dvh - 142px)}.mod-karten,.person-liste{grid-template-columns:repeat(3,minmax(0,1fr))}.designs{grid-template-columns:repeat(5,minmax(0,1fr))}#editor-marketplace .marketplace-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}.marketplace-filters{grid-template-columns:2fr 1fr 1fr}.marketplace-filters>:first-child{grid-column:auto}.zugang-zeile{flex-wrap:nowrap}.zugang-zeile .button-row{width:auto;padding:0}
+ /* Handy quer: Kopf und Suche rollen mit, damit genug Platz bleibt. */
+ .rf{display:block;overflow-y:auto;overscroll-behavior:contain}.rf-inhalt{overflow:visible;padding-block:14px 18px}.rf-suche .ds-suche{position:relative;top:0}.paket-karten{grid-template-columns:repeat(2,minmax(0,1fr))}.rf-kopf{padding-block:10px}.rf-fuss{position:sticky;bottom:0;z-index:4;flex-wrap:wrap;padding-block:7px calc(7px + env(safe-area-inset-bottom))}.rf-stand{order:0;flex:0 0 auto}.rf-fuss .primary{flex:0 1 220px}}
 @media(max-width:380px){.editor-design{flex-wrap:wrap}.editor-design img{width:100%;max-width:none}.editor-leiste button{padding-inline:11px}.wahl-knopf span{padding-inline:11px}}

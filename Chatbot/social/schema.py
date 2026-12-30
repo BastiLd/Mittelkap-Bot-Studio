@@ -38,12 +38,27 @@ VARIABLES = {
 FILTERS = {
     "links": ("Fremde Links", "Links dürfen nur Leute posten, denen du das erlaubst."),
     "woerter": ("Verbotene Wörter", "Nachrichten mit Wörtern von deiner Liste verschwinden."),
-    "gross": ("GROSSSCHREIBEN", "Lange Nachrichten fast nur in Großbuchstaben."),
+    "gross": ("Alles in Großbuchstaben", "Lange Nachrichten fast nur in Großbuchstaben."),
     "zeichen": ("Zeichen-Spam", "Sehr viele Sonderzeichen hintereinander."),
     "emotes": ("Emote-Flut", "Zu viele Emotes oder Emojis in einer Nachricht."),
-    "wiederholung": ("Wiederholungen", "Dieselbe Nachricht immer wieder."),
-    "laenge": ("Zu lange Nachrichten", "Nachrichten über einer bestimmten Länge."),
+    "wiederholung": ("Immer dieselbe Nachricht", "Dieselbe Nachricht immer wieder."),
+    "laenge": ("Sehr lange Nachrichten", "Nachrichten über einer bestimmten Länge."),
 }
+# What Jarvis and Ultron do: id -> (who, label, help, example). Every task belongs to one of them.
+# A bot can be switched off for one platform (settings "bots"), a task for both platforms (settings "aufgaben").
+TASKS = {
+    "befehle": ("jarvis", "Befehle beantworten", "Jemand schreibt einen Befehl und bekommt deine Antwort. Ist Jarvis irgendwo aus, antwortet dort Ultron.", "!discord"),
+    "links": ("jarvis", "Links schicken", "Jarvis schickt einen Link aus deiner Liste, wenn jemand danach fragt.", "Jarvis, schick den Link."),
+    "gewinnspiel": ("jarvis", "Gewinnspiele machen", "Jarvis startet das Gewinnspiel, zählt alle mit und zieht den Gewinner.", "Jarvis, starte ein Gewinnspiel für einen Skin."),
+    "automatisch": ("jarvis", "Automatische Nachrichten", "Deine fertigen Nachrichten kommen von allein in den Chat. Ist Jarvis irgendwo aus, schreibt sie dort Ultron.", "Folgt mir auch auf Instagram!"),
+    "plaudern": ("jarvis", "Plaudern", "Er grüßt zurück, beantwortet kleine Fragen und erzählt Witze.", "Jarvis, erzähl einen Witz."),
+    "schutz": ("ultron", "Chat sauber halten", "Ultron entfernt Nachrichten, die gegen deine Regeln sind. Zum Beispiel fremde Links.", "Schaut mal auf example.com"),
+    "pausen": ("ultron", "Pausen geben", "Wer eine Pause (Timeout) hat, darf kurz nicht schreiben. Ist das aus, entfernt Ultron nur noch Nachrichten.", "Ultron, gib Max 5 Minuten Pause."),
+    "bann": ("ultron", "Leute ganz rauswerfen", "Ultron wirft jemanden aus dem Chat (Bann). Das macht er nie von allein, nur wenn du es sagst.", "Ultron, bann Max."),
+    "zuruf": ("beide", "Auf dich hören", "Du sprichst Jarvis oder Ultron einfach mit Namen an und sagst, was sie tun sollen.", "Jarvis, zieh den Gewinner."),
+}
+# These two are older than the others and have a switch of their own in the settings.
+OWN_SWITCH = {"plaudern": "plaudern_aktiv", "zuruf": "zuruf_aktiv"}
 # What happens for the first, second and every further violation (seconds; 0 = only delete).
 DEFAULT_STEPS = [0, 60, 600]
 MAX_TIMEOUT = 14 * 24 * 3600
@@ -51,6 +66,9 @@ CHAT_LIMIT = {"twitch": 500, "youtube": 200}
 
 DEFAULT_SETTINGS = {
     "aktiv": True,
+    # Who is there on which platform, and what the two do at all.
+    "bots": {platform: {persona: True for persona in PERSONAS} for platform in PLATFORMS},
+    "aufgaben": {task: True for task in TASKS if task not in OWN_SWITCH},
     "kanalname": "",
     "befehlszeichen": "!",
     # Natural requests such as "Jarvis, schick mal bitte meinen Link rein".
@@ -289,6 +307,17 @@ def merge_settings(current, patch):
                 raise InputError("Diese Ansage gibt es nicht.")
             for name, on in value.items():
                 result["ansagen_aktiv"][name] = flag(on, "Ansage")
+        elif key == "bots":
+            if not isinstance(value, dict) or set(value) - set(PLATFORMS) or any(not isinstance(v, dict) or set(v) - set(PERSONAS) for v in value.values()):
+                raise InputError("Jarvis und Ultron: Diese Auswahl gibt es nicht.")
+            for platform, change in value.items():
+                for persona, on in change.items():
+                    result["bots"][platform][persona] = flag(on, f"{PERSONAS[persona]} auf {PLATFORMS[platform]}")
+        elif key == "aufgaben":
+            if not isinstance(value, dict) or set(value) - set(DEFAULT_SETTINGS["aufgaben"]):
+                raise InputError("Diese Aufgabe gibt es nicht.")
+            for task, on in value.items():
+                result["aufgaben"][task] = flag(on, TASKS[task][1])
         elif key == "schutz":
             if not isinstance(value, dict) or set(value) - set(FILTERS):
                 raise InputError("Diesen Schutz gibt es nicht.")
@@ -303,15 +332,28 @@ def complete_settings(stored):
     for key, value in (stored or {}).items():
         if key not in result:
             continue
-        if key == "schutz" and isinstance(value, dict):
+        if isinstance(result[key], dict) and not isinstance(value, dict):
+            continue
+        if key in {"schutz", "bots"}:
             for name, entry in value.items():
-                if name in result["schutz"] and isinstance(entry, dict):
-                    result["schutz"][name].update({k: v for k, v in entry.items() if k in result["schutz"][name]})
-        elif isinstance(result[key], dict) and isinstance(value, dict):
-            result[key].update({k: v for k, v in value.items() if k in result[key]})
+                if name in result[key] and isinstance(entry, dict):
+                    result[key][name].update({k: v for k, v in entry.items() if k in result[key][name] and (key != "bots" or isinstance(v, bool))})
+        elif isinstance(result[key], dict):
+            result[key].update({k: v for k, v in value.items() if k in result[key] and (key != "aufgaben" or isinstance(v, bool))})
         else:
             result[key] = value
     return result
+
+
+def voice(settings, platform, persona="jarvis"):
+    """Who speaks for `persona` on this platform: he himself, the other one while he is switched off there, "" if both are off."""
+    on = settings["bots"][platform]
+    return next((one for one in (persona, *PERSONAS) if on.get(one)), "")
+
+
+def may_say(settings, platform, action):
+    """Ask right before a message goes out. It may have waited its turn for many seconds, and meanwhile somebody pressed the emergency stop."""
+    return bool(settings["bots"][platform].get(action.persona)) and (settings["aktiv"] or action.website)
 
 
 def level_at_least(level, needed):
@@ -337,5 +379,7 @@ def catalog():
         "platforms": PLATFORMS, "personas": PERSONAS, "levels": [{"id": k, "label": LEVEL_LABELS[k]} for k in LEVELS],
         "slots": [{"id": k, "platform": p, "role": r, "label": label} for k, (p, r, label) in SLOTS.items()],
         "variables": VARIABLES, "filters": {k: {"label": a, "help": b} for k, (a, b) in FILTERS.items()},
+        "aufgaben": [{"id": k, "persona": who, "label": label, "help": text, "beispiel": example, **({"setting": OWN_SWITCH[k]} if k in OWN_SWITCH else {})}
+                     for k, (who, label, text, example) in TASKS.items()],
         "speaker": SPEAKER, "chat_limit": CHAT_LIMIT, "reserved": sorted(RESERVED_COMMANDS), "defaults": DEFAULT_SETTINGS,
     }

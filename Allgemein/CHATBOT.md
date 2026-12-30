@@ -42,6 +42,16 @@ Es gibt nur ausgehende Verbindungen. Öffentliche Adresse, Portfreigabe und Webh
 
 **Wer schreibt?** Das eigene Konto der Figur, sonst das des anderen Bots, sonst der Kanal selbst. Schreibt nicht das eigene Konto, steht „Jarvis:“ oder „Ultron:“ davor. Das eigene Konto des Streamers genügt also.
 
+**Jarvis und Ultron einzeln:** Auf den Seiten „Freigaben“ und „Verbinden“ lässt sich jeder Bot pro Plattform ausschalten, zum Beispiel nur Jarvis auf YouTube. Ein ausgeschalteter Bot schreibt dort nichts, macht keine seiner Aufgaben und leiht sein Konto nicht her. Dann schreibt der Kanal selbst.
+
+| Jarvis | Ultron |
+| --- | --- |
+| Befehle, Links, Gewinnspiele, automatische Nachrichten, Plaudern, Ende einer Pause ansagen | Schutz, Pausen, Sperren, Nachrichten entfernen |
+
+Eigene Befehle gehen dabei nicht verloren: Ist der eingetragene Bot aus, antwortet der andere. Pausen gibt nur Ultron. Laufende Pausen enden immer. Einzelne Aufgaben lassen sich auf der Seite „Verbinden“ überall ausschalten.
+
+**Grenzen vom Besitzer:** Schlösser, Einfrieren, Timeout und „Erst fragen“ aus dem Operator-Bereich gelten auch für Änderungen, die jemand im Chat bestellt. Sie stehen in `control.sqlite` neben `social.sqlite`. Solange ein Webkonto gebremst ist, ändert im Chat niemand Befehle. Pausen und Sperren gehen weiter.
+
 **Ende einer Pause:** Läuft eine Pause von selbst ab, melden das weder Twitch noch YouTube. Der Bot merkt sich das Ende in der Datenbank und Jarvis sagt es genau einmal an, auch nach einem Neustart. Nur bei einer Flut automatischer Pausen lässt er die meisten Ansagen weg.
 
 **Tageslimit bei YouTube:** 10.000 Einheiten pro Tag und Google-Projekt. Der Bot zählt mit und liest bei Bedarf seltener, damit sechs Stunden Stream in einen Tag passen. Neu gezählt wird ab Mitternacht pazifischer Zeit, bei uns meistens 9 Uhr.
@@ -57,6 +67,7 @@ Es gibt nur ausgehende Verbindungen. Öffentliche Adresse, Portfreigabe und Webh
 | `Chatbot/social/twitch.py`, `youtube.py` | Anmelden, lesen, schreiben, moderieren |
 | `Chatbot/social/engine.py` | Regeln: macht aus einer Nachricht eine Liste von Aktionen, ohne Netzwerk |
 | `Chatbot/social/language.py` | Versteht Zurufe wie „Jarvis, schick mal meinen Link“, auch mit Tippfehlern und im Dialekt, ohne KI |
+| `Chatbot/social/oversight.py` | Schlösser und Grenzen des Besitzers im Chat, Änderungen aus dem Chat im Verlauf |
 | `Chatbot/social/filters.py` | Schutz vor Links, Spam und verbotenen Wörtern |
 | `Chatbot/social/simulator.py` | Testchat der Website mit einer Kopie der Einstellungen |
 | `Chatbot/social/schema.py`, `store.py`, `vault.py` | Vorgaben und Prüfung, Datenbank, Zugänge |

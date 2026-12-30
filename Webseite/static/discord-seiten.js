@@ -7,23 +7,10 @@ const gespeichert=()=>guild()?.settings||{};
 /* Ist eine Aufgabe des Bots eingeschaltet? Ohne Leserecht wissen wir es nicht und sagen dann nichts. */
 const aufgabeAus=namen=>Array.isArray(gespeichert().features)&&namen.length>0&&!namen.some(n=>gespeichert().features.includes(n));
 
-/* Zeichen der Plattformen: vereinfachte Formen, keine kopierten Logos. */
-const PLATTFORM={
- youtube:['YouTube','#c9252d','<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="m10 9.2 5 2.8-5 2.8z" fill="currentColor"/>'],
- twitch:['Twitch','#7443d6','<path d="M5 3.5h14.5v10.2L15.8 17H12l-3 3v-3H5z"/><path d="M11 8v4M15.2 8v4"/>'],
- tiktok:['TikTok','#1b1d21','<path d="M13 4v11.3a3.8 3.8 0 1 1-3.8-3.8"/><path d="M13 4c.3 2.9 2.3 4.7 5.2 4.9"/>'],
- instagram:['Instagram','#b53077','<rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="12" cy="12" r="3.7"/><path d="M16.6 7.4h.01"/>'],
- twitter:['X (Twitter)','#1b1d21','<path d="m5.5 5 13 14M18.5 5l-13 14"/>'],
- facebook:['Facebook','#2563c4','<path d="M16.5 4h-1.8a3.6 3.6 0 0 0-3.6 3.6V20M7.6 12.4h7.8"/>'],
- discord:['Discord','#4f5bd5','<path d="M8 6.3c2.6-.7 5.4-.7 8 0l1.3 1.5c1.6 2.5 2.3 5.3 2.2 8.2-1.3 1-2.6 1.6-4.1 1.9l-1-1.8a11 11 0 0 1-4.8 0l-1 1.8C7.1 17.6 5.8 17 4.5 16c-.1-2.9.6-5.7 2.2-8.2z"/><path d="M9.5 12h.01M14.5 12h.01"/>'],
- playstation:['PlayStation','#1f4fb5','<path d="M12 3.5 15 8.7H9z"/><circle cx="18" cy="13.5" r="2.5"/><path d="m3.7 11.2 4.5 4.5m0-4.5-4.5 4.5"/><rect x="9.8" y="16.3" width="4.5" height="4.5"/>'],
- xbox:['Xbox','#1d7431','<circle cx="12" cy="12" r="8.5"/><path d="M7 7.2c3.6 2.6 7 7 8.8 11M17 7.2c-3.6 2.6-7 7-8.8 11"/>'],
- nintendo:['Nintendo','#c4262e','<path d="M10.5 4H8a4 4 0 0 0-4 4v8a4 4 0 0 0 4 4h2.5zM13.5 4H16a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-2.5z"/><path d="M7.3 8.5h.01M16.7 14h.01"/>'],
- linktree:['Linktree','#2b7a48','<path d="M12 20.5V15M12 13V3.5M5 8.5h14M7 4.2l10 8.6M17 4.2 7 12.8"/>']
-};
-const plattformName=k=>PLATTFORM[k]?.[0]||k[0].toUpperCase()+k.slice(1);
-function kachel(farbe,form,klasse=''){return `<span class="ds-kachel ${klasse}" ${farbe?`style="--kachel:${farbe}"`:''}>${svgIcon(form)}</span>`;}
-const plattformKachel=k=>kachel(PLATTFORM[k]?.[1]||'',PLATTFORM[k]?.[2]||'<circle cx="12" cy="12" r="8"/>','ds-marke');
+/* Plattformen, für die Jarvis einen Link kennt. Namen und echte Logos kommen aus logos.js. */
+const PLATTFORMEN=['youtube','twitch','tiktok','instagram','twitter','facebook','discord','playstation','xbox','nintendo','linktree'];
+const kachel=form=>`<span class="ds-kachel">${svgIcon(form)}</span>`;
+const plattformKachel=k=>`<span class="ds-kachel logo-kachel">${plattformLogo(k)}</span>`;
 
 /* --- Kanal-Liste mit Namen. „__link“ öffnet das Feld für einen eingefügten Link. --- */
 const alleKanaele=()=>guild()?.channels||[];
@@ -71,18 +58,24 @@ const KANAL={
  farewell:['Abschied','Ultron sagt, wer gegangen ist.','<path d="M10 4H5v16h5M10 12h10m-4-4 4 4-4 4"/>',['leave_log']],
  birthdays:['Geburtstage','Glückwünsche am Geburtstag.','<path d="M4 20h16v-7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2zM4 15.5c2 1.5 3.3 1.5 5.3 0s3.3-1.5 5.4 0 3.3 1.5 5.3 0M12 11V7.5M12 4v.5"/>',['birthdays']],
  links:['Antworten auf deine Links','Wenn jemand zum Beispiel /youtube tippt.','<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7L12 17"/>',['links']],
- videos:['Neue YouTube-Videos','Wenn ein neues Video da ist.',PLATTFORM.youtube[2],['notifications'],'youtube'],
- youtube_streams:['YouTube-Livestreams','Wenn auf YouTube ein Stream startet.','<circle cx="12" cy="12" r="2.5"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.7 4.7a10.3 10.3 0 0 0 0 14.6M19.3 4.7a10.3 10.3 0 0 1 0 14.6"/>',['notifications'],'youtube'],
- twitch:['Twitch-Livestreams','Wenn auf Twitch ein Stream startet.',PLATTFORM.twitch[2],['notifications'],'twitch'],
- tiktok:['Neue TikTok-Videos','Wenn ein neues TikTok da ist.',PLATTFORM.tiktok[2],['notifications'],'tiktok'],
+ videos:['Neue YouTube-Videos','Wenn ein neues Video da ist.','',['notifications'],'youtube'],
+ youtube_streams:['YouTube-Livestreams','Wenn auf YouTube ein Stream startet.','',['notifications'],'youtube'],
+ twitch:['Twitch-Livestreams','Wenn auf Twitch ein Stream startet.','',['notifications'],'twitch'],
+ tiktok:['Neue TikTok-Videos','Wenn ein neues TikTok da ist.','',['notifications'],'tiktok'],
  logs:['Protokoll','Wer kommt, wer geht, was gelöscht wurde. Am besten ein Kanal nur für dein Team.','<path d="M6 3.5h9l3.5 3.5v13.5H6zM9.5 10h5.5M9.5 13.5h5.5M9.5 17h3"/>',['message_logs','server_logs']],
  moderation:['Moderation','Wer Pause bekam oder gesperrt wurde, und warum.','<path d="m12 3 7.5 3.3v5.2c0 4.3-7.5 9-7.5 9s-7.5-4.7-7.5-9V6.3z"/>',[]]
 };
+const kanalZeichen=k=>KANAL[k]?.[4]?plattformKachel(KANAL[k][4]):kachel(KANAL[k]?.[2]||'<path d="M8 3 6 21M18 3l-2 18M4 9h17M3 15h17"/>');
 const KANAL_GRUPPEN={
  jarvis:[['Für deine Leute',['welcome','birthdays','links']],['Videos & Streams',['videos','youtube_streams','twitch','tiktok']],['Für dein Team',['logs','moderation']]],
  ultron:[['Für deine Leute',['farewell']],['Für dein Team',['moderation','logs']]]
 };
 function channels(){
+ // Die Kanäle gibt es je Bot einzeln. Wer nur bei einem darf, sieht vom anderen nichts.
+ if(!can('edit.channels.'+bot)&&!can('view.settings')){
+  $('#content').innerHTML=`<div class="panel">${leer(`Bei ${botName(bot)} darfst du das nicht`,`Du darfst nur die Kanäle von ${botName(anderer())} aussuchen. Basti kann dir mehr freigeben.`,{figurName:bot,pose:'denken',knopf:`<button type="button" class="primary" id="kanal-wechseln">Zu ${botName(anderer())} wechseln</button>`})}</div>`;
+  $('#kanal-wechseln').onclick=()=>pickBot(anderer());return;
+ }
  const labels=currentBot().channel_labels||{},stand=Object.fromEntries(Object.entries(settings().channels).map(([k,v])=>[k,v?String(v):'']));
  const eigene=KANAL_GRUPPEN[bot].map(([titel,keys])=>[titel,keys.filter(k=>k in labels)]).filter(g=>g[1].length);
  const bekannt=new Set(eigene.flatMap(g=>g[1])),fremd=Object.keys(labels).filter(k=>!bekannt.has(k)&&KANAL_GRUPPEN[anderer()].some(g=>g[1].includes(k))),rest=Object.keys(labels).filter(k=>!KANAL[k]);
@@ -106,13 +99,13 @@ function channels(){
   return ['offen','Hier kommt noch nichts an. Wähle einen Kanal.'];
  }
  $('#content').innerHTML=`<p class="ds-stand" id="kanal-stand" role="status"></p>
- <form id="channels-form" novalidate>${eigene.map(([titel,keys])=>`<section class="panel ds-block"><h2>${esc(titel)}</h2>${keys.map(k=>`<div class="ds-kanal" data-kanal="${esc(k)}">${kachel('',KANAL[k]?.[2]||'<path d="M8 3 6 21M18 3l-2 18M4 9h17M3 15h17"/>')}<div class="ds-kanal-text"><label for="kanal-${esc(k)}">${esc(name(k))}</label><small>${esc(text(k))}</small><p class="ds-lage"></p></div><div class="ds-kanal-wahl"><select id="kanal-${esc(k)}" name="${esc(k)}">${kanalOptionen(stand[k],'Kein Kanal')}</select>${linkFeld(k,name(k))}</div></div>`).join('')}</section>`).join('')}
+ <form id="channels-form" novalidate>${eigene.map(([titel,keys])=>`<section class="panel ds-block"><h2>${esc(titel)}</h2>${keys.map(k=>`<div class="ds-kanal" data-kanal="${esc(k)}">${kanalZeichen(k)}<div class="ds-kanal-text"><label for="kanal-${esc(k)}">${esc(name(k))}</label><small>${esc(text(k))}</small><p class="ds-lage"></p></div><div class="ds-kanal-wahl"><select id="kanal-${esc(k)}" name="${esc(k)}">${kanalOptionen(stand[k],'Kein Kanal')}</select>${linkFeld(k,name(k))}</div></div>`).join('')}</section>`).join('')}
  ${speichern()}</form>
  ${fremd.length?aufklapp(`Diese Meldungen schickt ${botName(anderer())}`,fremdListe(),{rechts:String(fremd.length)}):''}
  ${aufklapp('Mein Forum fehlt in der Liste',`<p>Ein Forum ist nur eine Sammlung. Der Bot kann nur in einen <strong>Beitrag</strong> darin schreiben.</p><ol class="hilfe-schritte"><li>Mach in Discord einen Beitrag im Forum auf, zum Beispiel „Protokoll“.</li><li>Halte ihn gedrückt (am PC: rechte Maustaste) und wähle „Link kopieren“.</li><li>Wähle hier in der Liste „Nicht dabei? Link einfügen“ und füg den Link ein.</li></ol>`)}`;
  function fremdListe(){
   const dort=data.bots.find(b=>b.bot===anderer())?.guilds?.find(g=>String(g.id)===guildId);
-  return `<ul class="ds-fremd">${fremd.map(k=>`<li>${kachel('',KANAL[k][2])}<span><strong>${esc(name(k))}</strong></span><span class="muted">${dort?.settings?.channels?esc(dort.settings.channels[k]?kanalText(dort.settings.channels[k]):'Kein Kanal'):''}</span></li>`).join('')}</ul><button type="button" class="quiet" id="kanal-wechseln">Bei ${botName(anderer())} einstellen</button>`;
+  return `<ul class="ds-fremd">${fremd.map(k=>`<li>${kanalZeichen(k)}<span><strong>${esc(name(k))}</strong></span><span class="muted">${dort?.settings?.channels?esc(dort.settings.channels[k]?kanalText(dort.settings.channels[k]):'Kein Kanal'):''}</span></li>`).join('')}</ul><button type="button" class="quiet" id="kanal-wechseln">Bei ${botName(anderer())} einstellen</button>`;
  }
  function zeile(k){
   const el=$(`[data-kanal="${k}"]`),select=$('select',el),link=select.value==='__link';
@@ -192,7 +185,7 @@ function sources(){
   const el=document.createElement('article');el.className='ds-quelle'+(neu?' neu':'');herkunft.set(el,s);
   const p=QUELLEN.includes(s.platform)?s.platform:'youtube',id=feldId('quelle'),konto=s.account||'';
   el.innerHTML=`<div class="ds-quelle-kopf"><span class="ds-quelle-zeichen">${plattformKachel(p)}</span><div class="ds-quelle-name"><strong>${esc(neu?'Neuer Kanal':kontoName(p,konto))}</strong>${neu?'':`<a href="${esc(kontoLink(p,konto))}" target="_blank" rel="noopener noreferrer">${esc(plattformName(p))} öffnen</a>`}</div><input type="checkbox" role="switch" class="schalter" name="enabled" aria-label="Diesen Kanal beobachten" ${s.enabled!==false?'checked':''}></div>
-  ${neu?`<div class="ds-stuecke" role="radiogroup" aria-label="Plattform">${QUELLEN.map(k=>`<label class="ds-stueck"><input type="radio" name="platform-${id}" value="${k}" ${k===p?'checked':''}><span>${esc(plattformName(k))}</span></label>`).join('')}</div>
+  ${neu?`<div class="ds-stuecke" role="radiogroup" aria-label="Plattform">${QUELLEN.map(k=>`<label class="ds-stueck"><input type="radio" name="platform-${id}" value="${k}" ${k===p?'checked':''}><span>${plattformLogo(k)}${esc(plattformName(k))}</span></label>`).join('')}</div>
   <div class="feld"><div class="feld-kopf"><label for="${id}-k">Link zum Kanal</label></div><input id="${id}-k" type="text" name="account" value="${esc(konto)}" placeholder="Link hier einfügen" autocomplete="off" autocapitalize="none" spellcheck="false"><small>Öffne das Profil und kopiere den Link. Der Name geht auch.</small></div>`:''}
   <div class="feld"><div class="feld-kopf"><label for="${id}-z">Wohin soll Jarvis schreiben?</label></div><select id="${id}-z" name="channel"></select><small class="ds-lage"></small></div>
   <div class="ds-nur-youtube">${schalter({name:'live',label:'Auch Livestreams melden',an:!!s.livestreams})}</div>
@@ -232,7 +225,7 @@ function sources(){
    quellen.push(o);
   }
   const r=await action('settings',{patch:{sources:quellen}},b),neu=guild()?.settings?.sources;
-  zeichnen(!r?.waiting&&Array.isArray(neu)&&neu.length===quellen.length?neu:quellen);
+  zeichnen(!r?.waiting&&Array.isArray(neu)&&neu.length===quellen.length?neu:quellen);f.formularGespeichert?.();// Neu gezeichnet steht der Kanalname statt des Links da. Das ist keine Änderung.
  });
 
  /* Links */
@@ -245,8 +238,9 @@ function sources(){
  };
  bindForm('#links-form',async(f,b)=>{
   const patch={};for(const k of keys){const input=f.elements[k],v=linkLesen(input);input.value=v;if(v!==(links[k]||''))patch[k]=v;}
-  if(!Object.keys(patch).length)return;
-  await action('settings',{patch:{links:patch}},b);Object.assign(links,patch);
+  if(Object.keys(patch).length){await action('settings',{patch:{links:patch}},b);Object.assign(links,patch);}
+  // Aus „youtube.com“ wird „https://youtube.com“. Nur was jemand inzwischen getippt hat, ist noch nicht gespeichert.
+  if(keys.every(k=>f.elements[k].value===(links[k]||'')))f.formularGespeichert?.();
  });
 
  /* Wartezeit mit Beispiel */
@@ -261,7 +255,7 @@ function supportedCommands(){return Object.entries(currentBot()?.command_default
 const PRIVAT=['birthday','setup','link','quelle','rollen','ban','unban','timeout','kick','untimeout','reinvite','congratulate'];
 /* Diese Antworten sind im Bot immer privat, egal was eingestellt ist. */
 const IMMER_PRIVAT=['birthday','setup'];
-const BEFEHL_GRUPPEN=[['Für alle',['help','ping','rank']],['Geburtstage',['birthday','congratulate']],['Deine Links',Object.keys(PLATTFORM)],['Moderation',['timeout','untimeout','kick','ban','unban','reinvite']],['Verwaltung',['setup','link','quelle','rollen']]];
+const BEFEHL_GRUPPEN=[['Für alle',['help','ping','rank']],['Geburtstage',['birthday','congratulate']],['Deine Links',PLATTFORMEN],['Moderation',['timeout','untimeout','kick','ban','unban','reinvite']],['Verwaltung',['setup','link','quelle','rollen']]];
 /* Andere Wörter, nach denen jemand suchen könnte. */
 const SUCHWORTE={help:'hilfe befehle liste',ping:'status läuft online erreichbar',rank:'rang level punkte xp karte',birthday:'geburtstag eintragen',congratulate:'gratulieren glückwunsch',setup:'einstellungen verwaltung',link:'link speichern profil',quelle:'video stream kanal beobachten',rollen:'belohnung level rolle stufe',timeout:'pause timeout stumm mute',untimeout:'pause beenden timeout aufheben',kick:'rauswerfen entfernen kicken',ban:'sperren bannen',unban:'entsperren entbannen',reinvite:'wieder einladen'};
 const AUFGABE={rank:'rank',birthday:'birthdays',congratulate:'birthdays',link:'links',quelle:'notifications',rollen:'activity',timeout:'timeout',ban:'ban',unban:'unban',kick:'kick',untimeout:'untimeout',reinvite:'reinvite'};
@@ -284,10 +278,10 @@ function commands(){
  const wert=k=>{const o=gesetzt[k]||{},d=vorgaben[k];return {name:o.name||d[0],description:o.description||d[1],ephemeral:o.ephemeral??PRIVAT.includes(k),allowed_channel_ids:(o.allowed_channel_ids||[]).map(String),enabled:o.enabled!==false};};
  const alle=supportedCommands().map(([k])=>k),stand=Object.fromEntries(alle.map(k=>[k,wert(k)]));
  const gruppen=BEFEHL_GRUPPEN.map(([t,ks])=>[t,ks.filter(k=>alle.includes(k))]).filter(g=>g[1].length),rest=alle.filter(k=>!BEFEHL_GRUPPEN.some(g=>g[1].includes(k)));if(rest.length)gruppen.push(['Weitere',rest]);
- const istLink=k=>k in PLATTFORM,ohneLink=k=>istLink(k)&&links&&!links[k];
+ const istLink=k=>PLATTFORMEN.includes(k),ohneLink=k=>istLink(k)&&links&&!links[k];
  function zeile(k){
   const w=stand[k],id=feldId('befehl'),fest=k==='setup',aus=aufgabeAus(istLink(k)?['links']:AUFGABE[k]?[AUFGABE[k]]:[]);
-  return `<div class="befehl ${w.enabled?'':'aus'}" data-command="${esc(k)}"><details><summary><span class="befehl-name">/${esc(w.name)}</span><span class="befehl-text">${esc(w.description)}</span><span class="befehl-merkmal" hidden></span></summary><div class="befehl-inhalt">
+  return `<div class="befehl ${w.enabled?'':'aus'}" data-command="${esc(k)}"><details><summary><span class="befehl-name">${istLink(k)?plattformLogo(k):''}<span class="befehl-wort">/${esc(w.name)}</span></span><span class="befehl-text">${esc(w.description)}</span><span class="befehl-merkmal" hidden></span></summary><div class="befehl-inhalt">
   ${aus?`<p class="ds-hinweis">Diese Aufgabe ist gerade ausgeschaltet. Deshalb gibt es den Befehl im Moment nicht.${pageAllowed('settings')?' <a href="#settings">Zu den Einstellungen</a>':''}</p>`:''}${ohneLink(k)?`<p class="ds-hinweis">Hier fehlt noch dein Link. ${pageAllowed('sources')?'<a href="#sources">Link eintragen</a>':''}</p>`:''}
   <div class="befehl-felder"><div class="feld"><div class="feld-kopf"><label for="${id}-n">Name</label></div><div class="ds-schraeg"><span aria-hidden="true">/</span><input id="${id}-n" type="text" name="name" maxlength="40" value="${esc(w.name)}" autocomplete="off" autocapitalize="none" spellcheck="false"></div><small>Das tippen die Leute ein.</small></div>
   ${feld({name:'description',label:'Kurzer Satz dazu',wert:w.description,hinweis:'Der steht in Discord neben dem Befehl.',attr:'maxlength="100"'})}</div>
@@ -305,7 +299,7 @@ function commands(){
  /* Kopfzeile sofort mitändern, damit man sieht, was man tut. */
  function kopf(el){
   const w=lesen(el),d=vorgaben[von(el)],m=$('.befehl-merkmal',el),n=w.allowed_channel_ids.length;
-  $('.befehl-name',el).textContent='/'+(w.name||'…');$('.befehl-text',el).textContent=w.description;el.classList.toggle('aus',!w.enabled);
+  $('.befehl-wort',el).textContent='/'+(w.name||'…');$('.befehl-text',el).textContent=w.description;el.classList.toggle('aus',!w.enabled);
   $('.schalter',el).setAttribute('aria-label',`/${w.name} einschalten`);
   m.hidden=!n;m.textContent=n===1?`Nur in ${kanalText(w.allowed_channel_ids[0])}`:`Nur in ${n} Kanälen`;
   $$('.ds-chat>span:first-child',el).forEach(s=>s.lastChild.textContent=' /'+(w.name||'…'));
@@ -339,7 +333,7 @@ function commands(){
  ruf();$('#sync').onclick=e=>abgleichen(e.currentTarget);$('#sync-jetzt').onclick=e=>abgleichen(e.currentTarget);
 
  bindForm(form,async(f,b)=>{
-  const patch={},namen={};
+  const patch={},voll={},namen={};
   for(const k of Object.keys(vorgaben)){const el=karten.find(x=>von(x)===k),n=el?lesen(el).name:wert(k).name;(namen[n]??=[]).push(k);}
   for(const el of karten){
    const k=von(el),w=lesen(el);
@@ -349,16 +343,17 @@ function commands(){
    if(namen[w.name].length>1)throw feldFehler($('[name=name]',el),`Den Namen /${w.name} gibt es schon. Nimm einen anderen.`);
    if(!w.description)throw feldFehler($('[name=description]',el),'Schreib einen kurzen Satz dazu.');
    if(w.allowed_channel_ids.some(x=>!/^\d+$/.test(x)))throw Error('Bitte die Kanäle noch einmal auswählen.');
-   patch[k]=w;
+   voll[k]=w;patch[k]=Object.fromEntries(Object.entries(w).filter(([f,v])=>JSON.stringify(v)!==JSON.stringify(stand[k][f])));
   }
   if(!Object.keys(patch).length)return;
-  const neu=Object.entries(patch).some(([k,w])=>w.name!==stand[k].name||w.description!==stand[k].description);
-  const r=await action('settings',{patch:{command_settings:patch}},b);Object.assign(stand,patch);
-  for(const k of Object.keys(patch)){const el=karten.find(x=>von(x)===k);$('[name=name]',el).value=patch[k].name;kopf(el);}
+  const neu=Object.entries(voll).some(([k,w])=>w.name!==stand[k].name||w.description!==stand[k].description);
+  const r=await action('settings',{patch:{command_settings:patch}},b);Object.assign(stand,voll);
+  for(const k of Object.keys(patch)){const el=karten.find(x=>von(x)===k);$('[name=name]',el).value=voll[k].name;kopf(el);}
   if(!neu)return;
   offen=gemerkt(ort,true);if(!f.isConnected)return;ruf();
   if(syncDarf&&!r?.waiting&&currentBot()?.online)setTimeout(async()=>{if(await ask('Gespeichert. Jetzt in Discord aktualisieren?','Die neuen Namen stehen erst nach dem Aktualisieren in Discord. Das dauert ein paar Sekunden.','Jetzt aktualisieren','Später')&&f.isConnected)abgleichen($('#sync-jetzt'));},0);
  });
+ teileSperren(form,[['.befehl>.schalter','edit.commands.schalten'],['input[type=radio],[name=allowed]','edit.commands.sichtbarkeit'],['[name=name],[name=description],.befehl-zurueck','edit.commands.namen']]);$('#befehl-alle').disabled=false;
 }
 Object.assign(window,{channels,sources,commands,supportedCommands});
 })();

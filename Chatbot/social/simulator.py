@@ -1,5 +1,6 @@
 """The test chat on the website: the real rules with a copy of the real settings and a clock of its own.
 
+It obeys the same switches: "only Jarvis on YouTube" can be tried out here, and when nobody answers, it says why.
 Nothing here reaches Twitch, YouTube or the real database.
 """
 from __future__ import annotations
@@ -9,7 +10,7 @@ import time
 
 from . import schema
 from .core import ChatMessage, StreamInfo
-from .engine import Engine
+from .engine import TASK_OFF, Engine, for_website
 from .language import plain
 from .store import SocialStore
 
@@ -17,6 +18,8 @@ from .store import SocialStore
 SAMPLE_VIEWERS = ("Max", "Lisa", "Troll_99")
 MAX_WAIT = 86400
 BETWEEN = 4  # seconds from one message to the next, as if people were typing
+# What the real platform refuses (youtube.py). A test compares the sentence.
+NO_UNPAUSE = "YouTube lässt eine Pause nicht früher enden. Sie hört von selbst auf."
 
 
 class ProbeChat:
@@ -43,7 +46,7 @@ class ProbeChat:
             for name in SAMPLE_VIEWERS:
                 if name.casefold() not in known:
                     self.store.saw(platform, name.casefold(), name)
-        self.engine = Engine(self.store, rng=self.rng, clock=clock)
+        self.engine = Engine(self.store, rng=self.rng, clock=clock, explain=True)
         self.engine.settings["aktiv"] = True  # Trying out also works while the bots are switched off.
         self.streams = {p: StreamInfo(live=True, title="Probe-Stream", game="Just Chatting", viewers=42, started=self.now - 3900, channel="Dein Kanal") for p in schema.PLATFORMS}
         self._tick()
@@ -88,12 +91,13 @@ class ProbeChat:
         message = ChatMessage(platform, f"probe-{self.number}", self._identity(platform, name), name, text, level=level, login=name.casefold(), created=self.now)
         before = self._entries()
         result = self._show(self.engine.handle(message, self.streams[platform]), shown, message.message_id)
+        why = self.engine.silence
         if self._entries() > before:
             result.append(self._auto(f"{name} macht beim Gewinnspiel mit.", "gewinnspiel", platform))
         self.now += BETWEEN
         result += self._show(self._tick())
         if not result:
-            result.append(self._auto("Darauf reagiert gerade niemand.", "nothing", platform))
+            result.append(self._auto(f"Darauf antwortet niemand. {why}", "why", platform) if why else self._auto("Darauf reagiert gerade niemand.", "nothing", platform))
         return self._answer([shown, *result])
 
     def wait(self, seconds):
@@ -106,8 +110,19 @@ class ProbeChat:
             self.now = min(end, self.now + step)
             result += self._show(self._tick())
         if not result:
-            result.append(self._auto(f"{schema.duration_text(seconds)} später: Es ist nichts passiert.", "nothing", ""))
+            why = self._why_quiet()
+            result.append(self._auto(f"{schema.duration_text(seconds)} später: Es ist nichts passiert.{' ' + why if why else ''}", "why" if why else "nothing", ""))
         return self._answer(result)
+
+    def _why_quiet(self):
+        """Only if a switch is the reason. Most of the time nothing was due."""
+        settings = self.engine.settings
+        silent = [schema.PLATFORMS[p] for p in self.used if not schema.voice(settings, p)]
+        if silent and len(silent) == len(self.used):
+            return for_website("Jarvis und Ultron sind {ort} ausgeschaltet.", f"auf {' und '.join(silent)}")
+        if not settings["aufgaben"]["automatisch"] and any(t["enabled"] for t in self.engine.timers):
+            return for_website(TASK_OFF["automatisch"])
+        return ""
 
     # --- playing the platform ---------------------------------------------------------------------
     def _ready(self):
@@ -149,6 +164,8 @@ class ProbeChat:
             elif action.kind == "pause":
                 self.paused[person] = self.now + action.seconds
                 text = f"{name} hat {schema.duration_text(action.seconds)} Pause (Timeout)"
+            elif action.kind == "unpause" and action.platform == "youtube":
+                worked, text = False, NO_UNPAUSE
             elif action.kind == "unpause":
                 worked = self.paused.pop(person, 0) > self.now
                 text = f"Pause von {name} aufgehoben" if worked else f"{name} hat gerade keine Pause"

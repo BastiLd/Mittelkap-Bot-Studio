@@ -1,7 +1,11 @@
 """Requests as people really type them: with mistakes, without commas, in spoken style."""
 import random
+import sys
 import time
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from social.language import CHANGING, INFO, INTENTS, TALK, fold, mentions, plain, read_duration, similar, understand
 
@@ -160,6 +164,70 @@ HARMLESS = [
 ]
 
 
+# Advertising for somebody is a shoutout. Everybody here is called Lena.
+FOR_LENA = [
+    "Jarvis, mach Werbung für Lena", "jarvis mach mal werbung für lena", "jarvis empfiehl lena", "jarvis mach bitte mal kurz werbung für lena",
+    "mach mal werbung für lena jarvis", "hey jarvis kannst du werbung für lena machen", "jarvis kannst du mal bitte ein bisschen werbung für lena machen?",
+    "jarvis könntest du für lena werbung machen", "jarvis mach ma werbung fur lena", "jarvis mahc werbunk für lena", "jarvis mach webung für lena",
+    "jarvis mach werbng für lena", "jarvis mach werbug für lena", "jarvis mach wärbung für lena", "jarvis mach wrbung für lena", "jarvis mach werbun für lena",
+    "jarvis mach werpung für lena", "jarvis amch werbung füe lena", "jarvis mach werbung fü lena", "jarvis mach werbung vür lena", "jarvis mach werbung für die lena",
+    "jarvis mach werbung für meine freundin lena", "jarvis mach werbung für den kanal von lena", "jarvis mach werbung für lenas kanal", "jarvis mach reklame für lena",
+    "jarvis mach promo für lena", "jarvis bisschen werbung für lena bitte", "jarvis werbung für lena", "jarvis mach werbung lena", "jarvis mach nochmal werbung für lena",
+    "jarvis mach im chat werbung für lena", "jarvis schreib mal werbung für lena", "jarvis sag dem chat werbung für lena", "jarvis hau mal ne werbung für lena raus",
+    "jarvis ich will werbung für lena", "jarvis ich möchte werbung für lena machen", "jarvis lass mal werbung für lena machen", "jarvis tu mal für lena werben",
+    "jarvis wir brauchen werbung für lena", "jarvis geh moch a bissl werbung fia lena", "jarvis moch amoi werbung fia d'lena",
+    "heast jarvis kaunst werbung fia lena mochn", "oida jarvis tua moi werbung mochn fia lena", "jarvis mach chli werbig für d lena", "jarvis maak mal werbung för lena",
+    "jarvis empfehl lena", "jarvis empfele mal lena", "jarvis empfiel mal lena", "jarvis emfiehl lena", "jarvis empfil lena", "jarvis enpfehle lena",
+    "jarvis empfehle bitte lena", "jarvis empfiehl mal bitte die lena", "jarvis empfiehl den kanal von lena", "jarvis kannst du lena empfehlen",
+    "kannst du lena mal empfehlen jarvis", "jarvis empföh moi d'lena", "jarvis gib mal eine empfehlung für lena", "jarvis bewirb mal lena", "jarvis bewerbe lena",
+    "jarvis promote lena", "jarvis push mal lena", "jarvis erwähn mal lena", "jarvis mach mal auf lena aufmerksam", "jarvis mach die leute auf lena aufmerksam",
+    "jarvis, weis mal auf lena hin", "jarvis kannst du auf lena hinweisen", "jarvis mach werung für lena", "jarvis gib einen hinweis auf lena",
+    "jarvis zeig mal den kanal von lena", "jarvis verlink mal den twitch kanal von lena", "jarvis lena ist gerade live mach mal werbung für lena",
+    "jarvis mach werbung für lena die ist super nett", "jarvis empfiehl lena weil sie so nett ist", "javis mach werbung für lena", "ultron mach werbung für lena",
+    "jarvis, macht mal werbung für lena", "jarvis mach jetzt sofort werbung für lena danke", "danke jarvis mach noch werbung für lena",
+    "jarvis mach werbung für den neuen streamer lena", "jarvis magst du werbung für lena machen", "jarvis willst du lena empfehlen", "JARVIS MACH WERBUNG FÜR LENA!!!",
+    "jarvis mach mla werbung für lena", "jarvis mach werbung für dne lena", "jarvis kannst du mal werbung für lena bringen",
+    "jarvis kannst du bitte werbung für lena in den chat schreiben",
+]
+
+# The same words about spam, about permission or about something else. Nobody may be recommended here.
+NO_SHOUTOUT = [
+    "jarvis lösch die werbung", "jarvis lösch die werbung von lena", "ultron lösch die werbung von lena", "ultron mach die werbung weg",
+    "ultron mach die werbung von lena weg", "ultron mach die werbung für lena weg", "ultron entfern die werbung für lena", "jarvis mach die werbung aus",
+    "jarvis mach die werbung für lena aus", "jarvis schalt die werbung für casinos ab", "ultron gib lena 5 minuten pause wegen werbung",
+    "ultron gib lena 5 minuten pause wegen werbung für max", "ultron lena 10 minuten für werbung", "ultron lena 10 minuten werbung für max",
+    "ultron bann lena wegen werbung", "ultron bann lena die macht werbung für casinos", "ultron sperr lena für werbung", "ultron lena macht werbung",
+    "ultron lena macht hier werbung für ihren kanal", "ultron lena macht werbung für max", "jarvis lena mach hier werbung für max", "ultron der macht nur werbung",
+    "ultron das ist werbung", "ultron das ist werbung für lena", "ultron schon wieder werbung", "ultron keine werbung hier", "jarvis hier keine werbung bitte",
+    "jarvis mach keine werbung für lena", "jarvis mach bloß keine werbung", "jarvis empfiehl lena nicht", "jarvis keine werbung für lena",
+    "jarvis warum macht lena werbung", "jarvis warum machst du werbung für lena", "jarvis wer macht hier werbung für lena", "jarvis wie mache ich werbung für mich",
+    "jarvis wie macht man werbung für lena", "jarvis was kostet werbung für lena", "jarvis darf ich werbung für meinen kanal machen",
+    "jarvis darf ich werbung für lena machen", "jarvis kann ich werbung für lena machen", "jarvis soll ich werbung für lena machen", "jarvis lena darf werbung machen",
+    "jarvis erlaub lena werbung", "jarvis hast du werbung für lena gemacht", "jarvis hat lena werbung für max gemacht", "jarvis hör auf mit der werbung für lena",
+    "jarvis hör auf werbung für lena zu machen", "jarvis lass die werbung für lena", "jarvis stopp die werbung für lena", "jarvis schluss mit der werbung für lena",
+    "jarvis werbung für lena ist verboten", "jarvis werbung für lena nervt", "jarvis werbung ist hier verboten", "jarvis pass auf werbung auf",
+    "jarvis danke für die werbung", "jarvis danke für die werbung für lena", "danke für die werbung für lena jarvis", "jarvis sag dem chat werbung für lena ist verboten",
+    "jarvis sag dem chat: werbung für lena", "jarvis sag lena sie soll keine werbung machen", "jarvis sag lena dass sie werbung für max macht",
+    "jarvis was empfiehlst du", "jarvis kannst du was empfehlen", "jarvis empfiehl mir ein gutes spiel", "jarvis empfiehl mir ein mikrofon",
+    "jarvis empfiehl mir ein gutes mikrofon", "jarvis kannst du mir ein buch empfehlen", "jarvis empfiehl mal was", "jarvis lena hat max empfohlen",
+    "jarvis danke für die empfehlung", "jarvis gib lena eine warnung", "jarvis mach eine warnung für lena", "jarvis mach eine wertung für lena",
+    "jarvis schreib eine bewerbung für lena", "jarvis lena will sich bewerben", "jarvis ich weiß auf lena ist verlass", "jarvis neuer befehl !lena: werbung für lena",
+    "jarvis mach einen befehl der werbung für lena macht", "jarvis mach ein gewinnspiel für lena mit werbung", "jarvis wenn lena kommt mach werbung für sie",
+    "jarvis mach später werbung für lena", "jarvis mach in 10 minuten werbung für lena", "jarvis zeig mir den link von lena", "jarvis mach werbung für mein insta",
+    "jarvis mach werbung für unseren discord", "jarvis empfiehl discord", "ich mach werbung für lena jarvis", "wir machen werbung für jarvis",
+    "lena macht werbung für jarvis", "mach werbung für lena", "jarvis macht werbung für lena", "jarvis zeig lena den kanal", "jarvis ich kann lena nur empfehlen",
+    "jarvis filter werbung für casinos", "jarvis blockier werbung für casinos", "ultron raus mit der werbung für lena", "ultron wirf lena raus wegen werbung",
+    "ultron kick lena für werbung", "ultron max spammt werbung für lena", "ultron da ist werbung für casinos im chat", "ultron im chat ist werbung für lena",
+    "ultron gib lena einen hinweis auf die regeln", "ultron gib max einen hinweis auf die regeln", "jarvis schick einen hinweis auf die regeln",
+    "jarvis schick mal den promo code", "jarvis starte werbung", "ultron gib acht auf werbung für casinos", "ultron pass auf werbung für casinos auf",
+    "ultron warn die leute vor werbung für casinos", "jarvis bitte werbung für casinos verbieten", "jarvis kannst du werbung für casinos verbieten",
+    "ultron kannst du werbung für casinos filtern", "jarvis will lena werbung für max machen?", "ultron hau lena für werbung raus", "ultron mach lena für werbung fertig",
+    "ultron gib lena für werbung 5 minuten", "jarvis erwähn mal die regeln", "jarvis push mal den stream", "jarvis gib lena die promo",
+    "jarvis mach schluss mit werbung für casinos", "jarvis die machen werbung für lena", "jarvis max sagt mach werbung für lena",
+    "jarvis lena soll werbung für max machen", "jarvis wo ist die werbung für lena", "jarvis zeig mir die werbung für lena",
+]
+
+
 class TableTests(unittest.TestCase):
     def test_sentences_with_mistakes(self):
         self.assertGreaterEqual(len(SENTENCES), 60)
@@ -187,6 +255,61 @@ class TableTests(unittest.TestCase):
         self.assertEqual(set(INTENTS) - {"unklar"}, CHANGING | INFO | TALK)
         self.assertFalse(CHANGING & INFO or CHANGING & TALK or INFO & TALK)
         self.assertEqual({intent for _, intent, _ in SENTENCES} - set(INTENTS), set())
+
+
+class AdvertisingTests(unittest.TestCase):
+    """"Mach Werbung für Lena" recommends her. "Lösch die Werbung" is about spam."""
+    def target(self, text, names=NAMES):
+        heard = understand(text, links=LINKS, names=names)
+        return heard.target if heard and heard.intent == "shoutout" else None
+
+    def test_many_ways_to_ask_for_it(self):
+        for names in (NAMES, [*NAMES, "Lena"]):  # somebody new and somebody who has written before
+            for text in FOR_LENA:
+                with self.subTest(text=text):
+                    self.assertEqual((self.target(text, names) or "").casefold(), "lena")
+
+    def test_spam_is_never_recommended(self):
+        for names in (NAMES, [*NAMES, "Lena"]):
+            for text in NO_SHOUTOUT:
+                with self.subTest(text=text):
+                    self.assertIsNone(self.target(text, names))
+
+    def test_spam_is_still_punished_and_removed(self):
+        for text, intent, reason in (("ultron gib max 5 minuten pause wegen werbung", "pause", "Werbung"), ("ultron max 10 minuten für werbung", "pause", "Werbung"), ("ultron bann max wegen werbung", "bann", "Werbung"),
+                                     ("ultron lösch die werbung von max", "loeschen", "Werbung"), ("ultron gib max pause weil er werbung für lena macht", "pause", "Weil er werbung für lena macht")):
+            heard = understand(text, names=NAMES)
+            self.assertEqual((heard.intent, heard.target, heard.reason), (intent, "Max", reason), text)
+
+    def test_the_name(self):
+        for text, name in (("jarvis mach werbung für mia", "mia"), ("jarvis empfiehl anna", "anna"), ("jarvis mach werbung für dani", "dani"), ("jarvis empfiehl lina", "lina"), ("jarvis empfiehl sina", "sina"),
+                           ("jarvis mach werbung für jonas kanal", "jonas"), ("jarvis mach werbung für kevins stream", "kevin"), ("jarvis mach werbung für @CoolerTyp_7", "CoolerTyp_7"), ("jarvis empfiehl @max_01", "max_01"),
+                           ("jarvis mach werbung für max mustermann", "Max Mustermann"), ("jarvis mach max werbung", "Max"), ("jarvis mach mal werbung für meinen kumpel kevin danke", "kevin"),
+                           ("jarvis kannst du den coolen streamer gronkh empfehlen", "gronkh"), ("jarvis max ist gerade live mach mal werbung für ihn", "Max"), ("jarvis lena hat geburtstag mach werbung für sie", "lena"),
+                           ("jarvis shoutout für den kanal von lena", "lena"), ("jarvis shoutout für dani", "dani"), ("jarvis shoutout an die liebe lina", "lina")):
+            self.assertEqual(self.target(text), name, text)
+
+    def test_nobody_named(self):
+        """The answer then asks for whom."""
+        for text in ("jarvis mach mal werbung", "jarvis mach werbung für mich", "jarvis mach werbung für meinen kanal", "jarvis mach werbung für mein turnier", "jarvis mach mal ordentlich werbung"):
+            self.assertEqual(self.target(text), "", text)
+
+    def test_own_links_are_sent(self):
+        for text, link in (("jarvis mach werbung für mein insta", "insta"), ("jarvis mach werbung für unseren discord", "discord"), ("jarvis empfiehl den discrod", "discord"), ("jarvis mach werbung für mein tiktok", "tiktok")):
+            heard = understand(text, links=LINKS, names=NAMES)
+            self.assertEqual((heard.intent, heard.link), ("link", link), text)
+        self.assertEqual(self.target("jarvis mach werbung für lena auf insta"), "lena")
+
+    def test_not_now_and_not_at_all(self):
+        for text, why in (("jarvis mach keine werbung für lena", "verneint"), ("jarvis empfiehl lena nicht", "verneint"), ("jarvis mach in 10 minuten werbung für lena", "spaeter"), ("jarvis wenn lena kommt mach werbung für sie", "bedingung")):
+            heard = understand(text, names=[*NAMES, "Lena"])
+            self.assertEqual((heard.intent, heard.extra["warum"]), ("unklar", why), text)
+
+    def test_what_is_dictated_stays_as_it_is(self):
+        for text, said in (("jarvis sag dem chat: werbung für lena", "Werbung für lena"), ("jarvis sag dem chat werbung für lena ist verboten", "Werbung für lena ist verboten"),
+                           ("jarvis sag lena sie soll keine werbung machen", "Lena sie soll keine werbung machen")):
+            heard = understand(text, names=NAMES)
+            self.assertEqual((heard.intent, heard.text), ("sagen", said), text)
 
 
 class PersonTests(unittest.TestCase):

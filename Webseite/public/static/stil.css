@@ -1,0 +1,235 @@
+/* Stil: Überschriften, Luft und „Knopf oder Info“. Lädt als letzte Datei und ordnet, was vorher da war.
+
+   Die Regel in einem Satz: Was man drücken kann, hat einen Umriss und einen festen Schatten.
+   Was nur informiert, ist eine ruhige Fläche ohne Linie.
+
+   erhaben   Knopf, Karte zum Antippen, Aufklapper   hellste Fläche, Umriss und Schatten, wandert beim Drücken hinein
+   gedrückt  gewählt oder eingeschaltet              Umriss und Farbton in der Hauptfarbe, bleibt eingedrückt
+   vertieft  Eingabefeld, Auswahlliste               dünner Rand, Kante innen oben
+   Zeile     Liste in einer Karte                    kein Umriss, nur Trennlinie und Pfeil
+   Rahmen    Menü, Kopfzeile, untere Leiste          bleibt neutral
+   darüber   Fenster, Sprechblase, Meldung           weicher Schatten: schwebt, ist aber kein Knopf
+
+   :is(#stil#stil,.a,.b) gibt allen Einträgen dasselbe hohe Gewicht. So gewinnt diese Datei gegen die
+   älteren, ohne überall !important zu brauchen. Ein Element mit id="stil" gibt es nicht. */
+
+/* Georgia fett als Ersatz. size-adjust bringt sie auf die Breite von Fraunces, damit beim Austausch nichts springt. */
+@font-face{font-family:"Titel Ersatz";src:local("Georgia Bold"),local("Georgia-Bold");font-weight:100 900;size-adjust:100%}
+
+:root{
+ --display:"Titel Ersatz",Georgia,"Times New Roman",serif;--titel:850;--eng:-.022em;
+ --t0:clamp(28px,3vw,40px);--t1:clamp(34px,3.3vw,46px);--t2:29px;--t3:23px;--t4:17px;
+
+ --strich:1.5px;--tinte:var(--text);--tief:var(--text);--hub:3px;--weg:0px;--fokuslinie:var(--accent);
+ --knopf:color-mix(in srgb,#fffef8 72%,var(--surface));--knopftext:var(--text);--dunkler:0%;
+ --gewaehlt:color-mix(in srgb,var(--accent) 15%,var(--surface));--gewaehlt-rand:var(--accent);
+ --feldrand:color-mix(in srgb,var(--text) 58%,var(--field));--feldtiefe:inset 0 2px 0 color-mix(in srgb,var(--text) 11%,transparent);
+ --schwebt:0 14px 44px rgb(0 0 0/.24),0 2px 8px rgb(0 0 0/.12);
+
+ --luft-abschnitt:48px;--luft-karte:22px;--luft-innen:28px;--luft-knopf:14px;
+
+ /* Eine Farbe je Thema, überall dieselbe. Darauf steht immer die dunkle Tinte: --thema-tinte für Text,
+    --thema-leise für den kleinen Satz darunter. Gemessen in allen fünf Designs, kleinster Wert 4,7:1. */
+ --thema-tinte:#16202f;--thema-leise:#16202fe0;
+ --thema-befehle:#92c9ed;--thema-reden:#9ad5a9;--thema-gewinnspiel:#edd089;--thema-links:#8bd2cb;--thema-automatisch:#c7ade7;--thema-schutz:#f29e91;--thema-pausen:#eaa7c3;--thema-texte:#c4d592;--thema-discord:#a2aeec;
+
+ /* Die alten Namen für den festen Schatten lagen auch auf Karten, die nur informieren. */
+ --heben:0 0 #0000;--shadow:0 0 #0000}
+#content{--schatten:0 0 #0000}
+html:is([data-theme=dark],[data-theme=midnight],[data-theme=graphite]){--thema-befehle:#78aed1;--thema-reden:#80b98f;--thema-gewinnspiel:#d1b46f;--thema-links:#70b7b0;--thema-automatisch:#ac93cb;--thema-schutz:#d58477;--thema-pausen:#cd8da9;--thema-texte:#a9ba78;--thema-discord:#8894d0;
+ --knopf:color-mix(in srgb,var(--text) 3%,var(--chrome));--gewaehlt:color-mix(in srgb,var(--accent) 21%,var(--surface));
+ --tinte:color-mix(in srgb,var(--text) 62%,var(--surface));--tief:color-mix(in srgb,var(--text) 34%,var(--bg));--feldrand:color-mix(in srgb,var(--text) 46%,var(--field));--feldtiefe:inset 0 2px 0 #0006;--schwebt:0 14px 44px rgb(0 0 0/.55),0 0 0 1px color-mix(in srgb,var(--text) 16%,transparent)}
+/* Gewählt in der reinen Hauptfarbe. Nur gemischt sah es im hellen Design grau aus, also wie gesperrt. */
+@supports(color:oklch(from red l c h)){:root{--gewaehlt:oklch(from var(--accent) .9 .035 calc(h - 20))}html[data-theme=paper]{--gewaehlt:oklch(from var(--accent) .9 .05 calc(h + 24))}html:is([data-theme=dark],[data-theme=midnight],[data-theme=graphite]){--gewaehlt:oklch(from var(--accent) .4 .035 h)}}
+/* Bunte Flächen sind in jedem Design hell. Die Tinte ist dort also immer dunkel, und Knöpfe sind immer hell. */
+:is(.home-kopf,.s-lage,.fg-wer,.fg-warum,.s-buehne,.or-leiste){--tinte:#16202f;--tief:#16202f;--fokuslinie:#16202f;--knopf:#fffdf6;--knopftext:#16202f}.fg-schalter{--fokuslinie:var(--accent)}
+@media(max-width:800px),(max-height:520px) and (pointer:coarse){:root{--t1:31px;--t2:25px;--t3:21px;--luft-abschnitt:32px;--luft-karte:20px;--luft-innen:20px}}
+
+
+/* ---------- Überschriften ---------- */
+h1,h2{font-family:var(--display)}
+:is(#stil#stil,h1,h2,.brand,.start-text strong,.home-kann-kopf h3,.metric strong,.rang-platz,.s-kann h3,.s-nummer,.s-rest,.s-zahlen b,.s-ansage b,.fg-bot strong,.fg-nr,.fg-schritt.offen .fg-titel,.helfer-er h3,.rf h3,.pakete legend,.or-wer-oben h3,.op-pause-zeit,.person-bild,.ds-bild,.owner-avatar):not(.editor-discord *,.marketplace-grid *){font-weight:var(--titel);letter-spacing:var(--eng);font-variant-numeric:lining-nums;font-variation-settings:"SOFT" 100,"WONK" 0}
+:is(#stil#stil,.s-rest,.s-zahlen b,.op-pause-zeit){font-variant-numeric:lining-nums tabular-nums}
+h1,h2{text-wrap:balance}
+.page-heading h1{font-size:var(--t1)!important;line-height:1.06!important}
+#content h2{font-size:var(--t2);line-height:1.14}
+#content :is(.panel,.or-karte,.bot-card,.fg-fortschritt,.fg-warum,.fg-wer,.fg-ausgeschaltet) h2,#content :is(.s-kann h3,.home-kann-kopf h3,.fg-schritt.offen .fg-titel){font-size:var(--t3)}
+#content :is(.home-kopf,.s-buehne,.s-start-text) h2{font-size:var(--t0)}
+h3{font-size:var(--t4);font-weight:700}
+
+
+/* ---------- Was man drücken kann ---------- */
+/* --hub: so hoch steht es heraus. --weg: so weit ist es gerade hineingedrückt. Wer eine neue Sorte Knopf baut,
+   trägt sie nur hier ein; Drücken, Gewählt und Gesperrt gehen dann von selbst. „translate“ verschiebt nur das
+   Bild, der Platz bleibt gleich. Darum springt nichts. */
+:is(#stil#stil,.primary,.quiet:not(.rg-ton,.helfer-immer,.mobile-close),.knopf,.danger,
+ .start-karte,.weg,.mod-karte,.person-karte,.bot-switch button,.editor-schritte button:not(.an),.design-kachel,.marketplace-card,.ds-reiter button,.fg-tabs button,.fg-bot,.abschnitt,
+ .helfer-knopf,.helfer-mikro,.helfer-weg,.or-knopf-leiste,.or-knopf-start,.or-macht,.or-zeit,.or-ziel,.or-kacheln button,.or-wartet,.or-ja,.or-nein,.or-werwahl button,.or-woerter button,
+ .s-tour,.s-nachunten,.s-vorlage,.s-satzknopf,.s-einf:not(.s-einf-mehr),.s-fertig a:not(.mehr),.s-schreiben .s-sprechen,.rg-saetze button,.rg-jeder button,.fg-frage button,.fg-erledigt,.fg-kopieren,
+ .wahl-auf,.wahl-zu,.wahl-taste,.wahl-knopf span,.ds-stueck span,.ds-vorschlag,.ds-sicht,.einfuegen button:not(.textknopf),
+ .s-wahl label>span,.s-wer-karte,.paket>span,.or-von label>span,.or-pakete label>span,
+ details.aufklapp>summary){border:var(--strich) solid var(--tinte);translate:var(--weg) var(--weg);box-shadow:calc(var(--hub) - var(--weg)) calc(var(--hub) - var(--weg)) 0 var(--tief);
+ /* Alle haben dieselbe helle Füllung. Ausgenommen ist, was seine Farbe zum Verstehen braucht. */
+ &:where(:not(.primary,.danger,.weg,.fg-bot,.fg-erledigt,.fg-kopieren,.helfer-mikro,.or-an,.or-ja,.or-wartet,.da,.marketplace-card)){background:color-mix(in srgb,var(--text) var(--dunkler),var(--knopf));color:var(--knopftext);--muted:color-mix(in srgb,var(--knopftext) 80%,var(--knopf))}}
+.weg{background:color-mix(in srgb,var(--text) var(--dunkler),var(--knopf));--muted:color-mix(in srgb,var(--text) 80%,var(--knopf))}
+@media(hover:hover){:is(button,a,summary,label):hover{--dunkler:6%}}
+/* Kleines, Dichtes und Breites steht flacher, die drei großen Karten der Auswahl höher. */
+:is(.s-einf,.s-fertig a,.s-satzknopf,.s-vorlage,.rg-saetze button,.rg-jeder button,.wahl-auf,.wahl-zu,.wahl-taste,.wahl-knopf,.ds-stueck,.ds-vorschlag,.einfuegen button,.or-woerter button,.or-werwahl button,.s-wahl,.person-karte,.or-kacheln button,.or-ziel,.abschnitt,.bot-switch button,.editor-schritte button,details.aufklapp>summary){--hub:2px}
+.start-karte{--hub:5px}
+
+/* Gerade gedrückt: wandert in den eigenen Schatten. */
+:is(button,a,summary,label):active:not(:disabled),.abschnitt:has(.abschnitt-knopf:active){--weg:var(--hub)}
+:is(#stil,button:not(.helfer-knopf,.mobile-tab,.or-notknopf,.or-klappe)):active{transform:none}
+/* Gewählt oder eingeschaltet: bleibt eingedrückt und bekommt einen Farbton. Der volle Ton gehört dem Hauptknopf. */
+:is(#stil#stil,.fg-tabs [aria-selected=true],.ds-reiter [aria-selected=true],.mod-karte.an,.design-kachel[aria-checked=true],.marketplace-card.selected,.wahl-taste.an,.fg-frage [aria-pressed=true],.or-woerter [aria-pressed=true],.or-werwahl [aria-pressed=true],.or-mitlesen[aria-pressed=true],.bot-switch .selected,
+ .wahl-knopf input:checked+span,.ds-stueck input:checked+span,.s-wahl input:checked+span,.paket input:checked+span,.or-von input:checked+span,.or-pakete input:checked+span,.s-wer-karte:has(input:checked),.ds-sicht:has(input:checked)){--weg:var(--hub);background:var(--gewaehlt);border-color:var(--gewaehlt-rand);box-shadow:inset 0 0 0 1px var(--gewaehlt-rand);color:var(--text);--muted:color-mix(in srgb,var(--text) 84%,var(--accent))}
+#content .ds-rolle.an{background:var(--gewaehlt);color:var(--text)}
+/* Gesperrt oder schon offen: Umriss ja, Schatten nein. Offene Schritte sind nur noch zum Lesen da. */
+:is(#stil#stil,button,.knopf):disabled,:is(#stil#stil,details.aufklapp[open]>summary){--weg:0px;box-shadow:none}
+:is(#stil#stil,.abschnitt.offen){border-color:transparent;box-shadow:none;background:var(--surface);--weg:0px}
+/* Zwei dunkle Designs gaben jedem Knopf eine Lichtkante, auch denen, die flach sein sollen. */
+html:is([data-theme=midnight],[data-theme=graphite]) button{box-shadow:none}
+/* Jarvis oder Ultron oben auf den Discord-Seiten: zwei Knöpfe mit Gesicht statt einem Punkt. */
+:is(#stil#stil,.bot-switch){gap:12px;padding:0;background:none;overflow:visible}
+:is(#stil#stil,.bot-switch) button{min-height:44px;padding:5px 16px 5px 7px;gap:9px;border-radius:10px;box-shadow:calc(var(--hub) - var(--weg)) calc(var(--hub) - var(--weg)) 0 var(--tief)!important}
+:is(#stil#stil,.bot-switch) .selected{box-shadow:inset 0 0 0 1px var(--gewaehlt-rand)!important}
+:is(#stil#stil,.bot-switch) .bot-dot{width:30px;height:30px;border-radius:7px;background:var(--jarvis-feld) url(/static/figuren/jarvis-kopf.webp) center/86% no-repeat}:is(#stil#stil,.bot-switch) .bot-dot.red{background-color:var(--ultron-feld);background-image:url(/static/figuren/ultron-kopf.webp)}
+/* Hinter Jarvis ist es überall blau, hinter Ultron überall rot. Die Farben stehen oben in studio5.css. */
+.helfer-kopf.helfer-kopf{background:var(--jarvis-feld)}
+/* Hatte seinen Schatten mit !important. */
+:is(#stil#stil,.s-tour){box-shadow:calc(var(--hub) - var(--weg)) calc(var(--hub) - var(--weg)) 0 var(--tief)!important}
+:is(#stil#stil,.or-kasten){box-shadow:var(--hub) var(--hub) 0 var(--tief)}
+/* Unter der Maus nur etwas dunkler. Vorher wurde der Hauptknopf so schwarz wie sein Schatten. */
+:is(#stil,button.primary,.knopf.primary,.fg-kopieren):hover:not(:disabled){background:color-mix(in srgb,var(--accent) 80%,var(--text));color:var(--surface)}.s-buehne .primary:hover{background:#54401a!important}
+@media(prefers-reduced-motion:no-preference){html:not([data-reduced-motion=true]) :is(#stil,button:not(.helfer-knopf),.knopf,.weg,.start-karte,summary,label>span){transition:translate .09s ease-out,box-shadow .09s ease-out,background .18s,color .18s,border-color .18s}}
+
+
+/* ---------- Kacheln: eine Farbe je Thema, die Figur steht unten auf der Kante ---------- */
+/* So sieht eine aus: <a class="weg" data-thema="links" …><span class="icon">…</span><span><strong>…</strong><small>…</small></span>
+   <span class="s-schilder">…</span>${figur('jarvis','zeigen')}</a>. Umriss, Schatten und Drücken kommen von oben. */
+[data-thema=befehle]{--thema:var(--thema-befehle)}[data-thema=reden]{--thema:var(--thema-reden)}[data-thema=gewinnspiel]{--thema:var(--thema-gewinnspiel)}[data-thema=links]{--thema:var(--thema-links)}[data-thema=automatisch]{--thema:var(--thema-automatisch)}
+[data-thema=schutz]{--thema:var(--thema-schutz)}[data-thema=pausen]{--thema:var(--thema-pausen)}[data-thema=texte]{--thema:var(--thema-texte)}[data-thema=discord]{--thema:var(--thema-discord)}
+#content .weg[data-thema]{--muted:var(--thema-leise);position:relative;display:block;min-height:172px;padding:17px 20px;overflow:hidden;color:var(--thema-tinte);background:color-mix(in srgb,#fff calc(var(--dunkler)*2),var(--thema))}
+#content .weg[data-thema]>.icon{display:none}
+#content .weg[data-thema] strong{font:var(--titel) 21px/1.14 var(--display);letter-spacing:var(--eng);text-wrap:balance;overflow-wrap:anywhere}
+#content .weg[data-thema] small{max-width:21ch;margin-top:5px;font-size:14px;line-height:1.4;color:var(--thema-leise)}
+#content .weg[data-thema] .figur{position:absolute;right:0;bottom:-13px;width:134px}
+#content .weg[data-thema] .s-schilder{position:absolute;left:19px;bottom:17px}#content .weg[data-thema] .s-schild{background:#ffffffa6;color:var(--thema-tinte)}
+/* In einer Karte ist weniger Platz: höher statt breiter, die Figur kleiner. */
+#content .wege-zwei .weg[data-thema]{min-height:206px;padding:15px 17px}#content .wege-zwei .weg[data-thema] strong{font-size:19px}#content .wege-zwei .weg[data-thema] .figur{width:106px;bottom:-10px}
+/* Große Karten zeigen nur etwas: Farbe im Kopf, sonst ruhig. Auch im dunklen Design steht dort die dunkle Tinte. */
+#content .thema-kopf :is(h2,h3,p){color:var(--thema-tinte)}#content .panel:has(>.thema-kopf){border:0}
+@media(max-width:800px),(max-height:520px) and (pointer:coarse){
+ #content .wege:has(>[data-thema]){grid-template-columns:repeat(2,minmax(0,1fr))}
+ #content .weg.weg[data-thema]{min-height:190px;padding:13px 14px}#content .weg.weg[data-thema] strong{font-size:18px}#content .weg[data-thema] small{font-size:13.5px;line-height:1.32}
+ #content .weg.weg[data-thema] .figur{width:100px;right:-3px;bottom:-9px}#content .weg[data-thema] .s-schilder{left:12px;bottom:12px}
+ #content .wege-zwei .weg.weg[data-thema]{padding:12px}#content .wege-zwei .weg.weg[data-thema] strong{font-size:16.5px}
+}
+@media(max-width:380px){#content .editor-schritte{gap:9px}#content .editor-schritte button{gap:5px;font-size:14.5px}#content .wege-zwei .weg.weg[data-thema]{padding:12px 10px}#content .wege-zwei .weg.weg[data-thema] strong{font-size:15.5px;letter-spacing:-.03em}}
+
+
+/* ---------- Was nur informiert ---------- */
+:is(#stil#stil,.panel,.metric,.bot-card,.help-box,.hinweis,.hinweis-zeile,.beispiel,.badge,.s-start,.s-buehne,.s-code,.s-chatfenster,.s-verbunden,.s-fehler,.s-fehlt,.s-vorher,.s-vorschlag-karte,.s-dialog-meldung,
+ .fg-schalter,.fg-fortschritt,.fg-skizze,.fg-pfad,.fg-kopie,.fg-achtung,.fg-chat,.fg-taste,.fg-kachel,.ds-ruf,.ds-quelle,.editor-field,.mod-ergebnis,.zugang-fertig,.person-gewaehlt,.rollen-chip,.wahl-chip,.befehl-merkmal,
+ .or-karte,.or-grenze,.or-band,.or-stempel,.or-anfragen,.or-frageliste,.rf-gruppe,.ds-ergebnis,.abschnitt-knopf,details.aufklapp,.helfer-er){border-color:transparent;box-shadow:none}
+.badge{background:color-mix(in srgb,currentColor 13%,transparent)}.bot-card .badge{background:var(--surface)}
+/* Nummern zählen nur. Im vollen Ton sahen sie aus wie kleine Hauptknöpfe. */
+:is(.fg-tun,.hilfe-schritte,.rg-schritte) li::before,.mod-schritt .schritt-zahl{border:0;background:var(--chrome);color:var(--text)}
+/* Auf getöntem Grund wird die leise Schrift sonst zu blass. */
+:is(.s-verbunden,.s-fehler,.hinweis,.fg-achtung,.or-grenze){--muted:color-mix(in srgb,var(--text) 84%,var(--accent))}
+/* Unter der Maus hebt sich nur, was man drücken kann. */
+:is(#stil#stil,.metric,.bot-card):hover{transform:none}:is(#stil#stil,.start-karte):hover:not(:active){box-shadow:7px 7px 0 var(--tief)}
+/* Farbfelder zeigen ihre Farbe selbst, darum nur der Umriss. */
+:is(#stil#stil,.farben button){box-shadow:0 0 0 var(--strich) var(--tinte)}:is(#stil#stil,.farben button.an){box-shadow:0 0 0 3.5px var(--accent)}
+/* Karten in einer Karte trennt ein Farbton, keine Linie. */
+#content .ds-quelle{background:var(--surface2)}#content .ds-dazu{align-self:start;min-height:120px;border-style:solid;color:var(--text);background:var(--surface)}
+:is(#stil#stil,.home-kachel-discord,.s-kachel,.fg-kachel,.ds-kachel.ds-marke,.logo-kachel){box-shadow:none}:is(#stil#stil,.home-kachel-discord,.s-kachel,.fg-kachel){background:var(--surface2)}
+
+
+/* Text zum Drücken ist überall unterstrichen, auch der leise in den Chat-Zeilen. */
+#content .s-greifen{color:var(--accent);text-decoration:underline!important;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:4px}
+
+
+/* ---------- Eingabefelder: vertieft ---------- */
+:is(#stil,input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textarea,.ds-schraeg,.s-vorsatz):not(.or-konsole *){border:1px solid var(--feldrand);border-radius:8px;background-color:var(--field);box-shadow:var(--feldtiefe)}
+:is(#stil#stil,.ds-schraeg,.s-vorsatz)>input{border:0;box-shadow:none;background:none}
+
+
+/* ---------- Zeilen in Listen ---------- */
+/* Schritte: Nur der offene Schritt ist jetzt dran, er steht frei. Alle anderen warten ruhig als Liste mit Pfeil. */
+#content .fg-schritte{gap:0}
+:is(#stil#stil,.fg-schritt){border:0;border-radius:0;box-shadow:none;background:var(--surface)}
+:is(#stil#stil,.fg-schritt:not(.offen)+.fg-schritt:not(.offen)){border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+:is(#stil#stil,.fg-schritt:first-child,.fg-schritt.offen,.fg-schritt.offen+.fg-schritt){border-top-left-radius:16px;border-top-right-radius:16px}
+:is(#stil#stil,.fg-schritt:last-child,.fg-schritt.offen,.fg-schritt:has(+.offen)){border-bottom-left-radius:16px;border-bottom-right-radius:16px}
+:is(#stil#stil,.fg-schritt.offen):not(:first-child){margin-top:14px}:is(#stil#stil,.fg-schritt.offen):not(:last-child){margin-bottom:14px}
+#content .fg-kopf,#content .fg-kopf button{border-radius:inherit}#content .fg-schritt:not(.offen) .fg-kopf button::after{content:"";flex:0 0 9px;width:9px;height:9px;margin:-4px 5px 0 4px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}
+#content .ds-rolle::after{content:"";flex:0 0 8px;width:8px;height:8px;margin:0 4px 0 2px;border:solid var(--muted);border-width:2px 2px 0 0;transform:rotate(45deg)}#content .ds-rolle small{margin-left:auto}
+
+
+/* ---------- Tastatur: immer eine Linie außen herum, unabhängig vom Schatten ---------- */
+:is(#stil#stil,button,a,summary,input,select,textarea,[tabindex="0"]):focus-visible,:is(#stil#stil,label)>input:focus-visible+*{outline:3px solid var(--fokuslinie);outline-offset:2px}
+/* Zeilen füllen ihre Karte ganz aus, dort liegt die Linie innen. */
+:is(#stil#stil,.fg-kopf button,.s-zeile-knopf,.abschnitt-knopf):focus-visible{outline-offset:-3px}
+
+
+/* ---------- Was darüber schwebt ---------- */
+:is(#stil#stil,dialog,#toast,.rg-blase,.op-sprech,.op-liste,.or-schnell,.login-card,.boot-error-card,.op-pause-karte,form.geaendert .speichern,.s-bereit .speichern,.op-band-innen,.or-waehlen){border-color:transparent;box-shadow:var(--schwebt)}
+
+
+/* ---------- Jarvis oder Ultron: Der gewählte gehört zur farbigen Fläche darunter, der andere ist ein Knopf ---------- */
+.fg .fg-bots{gap:16px}
+.fg .fg-bot[aria-selected=false]{border-radius:16px;margin-bottom:14px}
+:is(#stil#stil,.fg-bot[aria-selected=true]){--weg:0px;border-color:transparent;border-bottom:0;box-shadow:none}
+.fg .fg-wer{border-radius:0 18px 18px 18px}.fg:has(>.fg-bots>.fg-bot-ultron[aria-selected=true]) .fg-wer{border-radius:18px 0 18px 18px}
+/* Genauso die drei Schritte beim Gestalten: Der offene gehört zur Karte darunter. */
+#content .editor-schritte{gap:12px;padding:0;border:0;border-radius:0;background:none}#content .editor-schritte button:not(.an){margin-bottom:12px;border-radius:10px}#content .editor-schritte span{background:color-mix(in srgb,var(--text) 15%,transparent);color:var(--text)}
+:is(#stil#stil,.editor-schritte .an){padding-bottom:19px;border-radius:14px 14px 0 0;background:var(--surface);box-shadow:none}:is(#stil#stil,.editor-schritte .an) span{background:var(--accent);color:var(--surface)}
+#content .editor-schritte+.panel{border-radius:14px}#content .editor-schritte:has(.an:first-child)+.panel{border-top-left-radius:0}#content .editor-schritte:has(.an:last-child)+.panel{border-top-right-radius:0}
+.fg .fg-tabs{gap:14px;padding:0;background:none;margin-bottom:var(--luft-karte)}.fg .fg-tabs [aria-selected=false]{background:var(--surface);color:var(--text)}
+
+
+/* ---------- Luft ---------- */
+main{padding-top:40px}
+#content{--linie:color-mix(in srgb,var(--line) 70%,transparent)}
+.page-heading{margin-bottom:36px}
+#content :is(.panel:not(.s-listenfeld,.s-probe,.editor-wahl,.s-aktiv),.or-karte){padding:var(--luft-innen)!important}
+#content .s-aktiv{padding:6px var(--luft-innen)!important}
+/* Unten in einer Karte ist so viel Platz wie oben: Die letzte Zeile bringt keinen eigenen Abstand mit. */
+#content :is(.panel,.or-karte)>:last-child,#content .panel details.aufklapp:last-child,#content .or-aenderungen{margin-bottom:0}
+#content .panel :is(ul,ol):last-child>li:last-child,#content .or-aenderungen>li:last-child,#content .panel>:is(.schalter-zeile,.ds-kanal):last-child:not(:only-child){padding-bottom:0}
+#content details.aufklapp{border:0}
+#content :is(.panel,.or-leute,.metrics,.grid-2,.s-gleich,.s-kann-gross,.ds-zwei,.konto-oben,.bot-pair,.or-konsolenzeile){margin-bottom:var(--luft-karte)}
+#content :is(.grid-2,.s-zweier,.mod-seite,.mod-seitlich,.konto-oben,.ds-zwei,.ds-mitglieder,.editor-layout,.home-rechts,.or-leute,.s-kann-gross){gap:var(--luft-karte)}#content .or-zwei{gap:0 var(--luft-karte)}
+#content :is(.grid-2,.s-zweier,.mod-seite,.mod-seitlich,.konto-oben,.home-rechts,.s-kann-gross,.ds-zwei,.ds-mitglieder)>.panel{margin-bottom:0}
+#content :is(.wege,.metrics,.or-maechte,.mod-karten,.designs){gap:18px}
+:is(#stil,.or-mitlauf .or-maechte,.or-schnell .or-maechte){gap:13px}
+/* Kacheln stehen auch im schmalen Fenster zu zweit, nie als breite Balken untereinander. */
+@media(min-width:801px) and (max-width:940px){#content .wege-breit:has(>[data-thema]){grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Lieber drei nebeneinander als vier. */
+#content .wege-breit{grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr))}@media(max-width:1180px) and (min-width:561px){#content .s-kann-klein{grid-template-columns:repeat(2,minmax(0,1fr))}}
+:is(#stil,.button-row,.speichern,.or-janein,.fg-fuss,.fg-kopie-knoepfe,.or-kacheln,.or-zeiten,.or-von,.or-pakete,.s-code-knoepfe,.op-knoepfe,.or-schnell-unten,.person-liste,.helfer-wahl,.helfer-knoepfe){gap:var(--luft-knopf)}
+:is(#stil#stil,.knopfwahl,.einfuegen,.ds-stuecke,.ds-schnell,.s-gruppe>div,.s-einfuegen,.s-saetze>div,.s-vorlagen,.s-fertig,.or-woerter,.or-werwahl,.rg-saetze){gap:10px 11px}.studio-help-dialog button.primary{margin-top:0}
+#content details.aufklapp{margin-bottom:14px}#content .ds-reiter{gap:16px;margin-bottom:var(--luft-karte)}#content .fg-schalter{margin-bottom:var(--luft-abschnitt)}#content .s-wo .fg-schalter{margin:0}
+
+/* Abschnitte: Hier beginnt etwas Neues. Vor jeder freien Überschrift und nach jedem Abschnitt ist Platz. */
+:is(#content,.fg,#fg-bot-seite)>*+:is(h2,section:not(.panel,.ds-sync,.ds-ruf,.fg-wer)),
+:is(#content,.fg,#fg-bot-seite)>section:not(.panel,.s-szene,.ds-ruf,.fg-wer)+*{margin-top:var(--luft-abschnitt)}
+#content>section:not(.panel,.s-szene){margin-bottom:0}#content .fg-haupt>*+.fg-block{margin-top:var(--luft-abschnitt)}#content .fg-block{margin-bottom:0}@container freigaben (max-width:879.9px){#content .fg-raster>:is(.fg-haupt,.fg-unten){margin-top:var(--luft-abschnitt)}}
+#content>.wege+.panel{margin-top:var(--luft-abschnitt)}
+#content .metric strong{font-size:var(--t1);line-height:1.05}
+#content h2{margin-bottom:16px}#content :is(.home-kopf,.s-lage,.fg-wer,.or-kopfzeile,.panel-head,.protokoll-kopf,.konto-kopf,.home-kann,.fg-titelzeile) h2{margin-bottom:4px}#content .bot-card-kopf h2{margin:0}
+
+@media(max-width:800px),(max-height:520px) and (pointer:coarse){
+ main{padding-top:18px}.page-heading{margin-bottom:20px}
+ /* Tippflächen: mindestens 44 hoch, auch wo man nur ein Wort oder einen Schalter sieht. */
+ :is(#stil,.textknopf,.bereich-knopf,.s-ort select){min-height:44px!important}.textknopf{display:inline-flex;align-items:center}p .textknopf{display:inline;min-height:0!important;position:relative}p .textknopf::after{content:"";position:absolute;inset:-12px -4px}
+ .start-fuss .textknopf{display:inline-flex;min-height:44px!important}.zugang-kopf{margin-bottom:12px}#content .s-probe legend{margin-bottom:24px}
+ input[type=checkbox].schalter::after{content:"";position:absolute;inset:-8px -2px}
+ /* Der Chat ist so hoch, dass „Senden“ noch über der unteren Leiste steht. */
+ #content .s-chat .s-chatliste{height:min(46dvh,440px)}
+ #content .ds-dazu{min-height:60px}#content .abschnitt{margin-bottom:12px}
+ #content :is(.wege,.metrics,.or-maechte,.mod-karten,.designs,.fg-tabs){gap:14px}.rf .paket-karten{gap:13px}
+}
+/* Handy quer: wenig Höhe, darum hier sparsamer. */
+@media(max-height:520px) and (pointer:coarse){:root{--t1:27px;--t0:26px;--luft-abschnitt:26px}.page-heading{margin-bottom:14px}}

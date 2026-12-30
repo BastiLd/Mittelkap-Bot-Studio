@@ -32,8 +32,10 @@ COMMAND_DEFAULTS = {
     "untimeout": ("stummschaltungaufheben", "Einen laufenden Timeout aufheben, damit das Mitglied wieder kommunizieren kann"),
     "reinvite": ("einladen", "Nach Kick oder Entbannung eine Einladung erstellen und auf Wunsch privat schicken"),
 }
-for _platform in ("youtube", "twitch", "tiktok", "instagram", "twitter", "facebook", "discord", "playstation", "xbox", "nintendo", "linktree"):
-    COMMAND_DEFAULTS[_platform] = (_platform, f"Das hinterlegte {_platform.title()}-Profil öffnen")
+for _platform, _name in {"youtube": "YouTube-Profil", "twitch": "Twitch-Profil", "tiktok": "TikTok-Profil", "instagram": "Instagram-Profil",
+                         "twitter": "X-Profil (Twitter)", "facebook": "Facebook-Profil", "discord": "Discord-Profil", "playstation": "PlayStation-Profil",
+                         "xbox": "Xbox-Profil", "nintendo": "Nintendo-Profil", "linktree": "Linktree-Profil"}.items():
+    COMMAND_DEFAULTS[_platform] = (_platform, f"Das hinterlegte {_name} öffnen")
 
 PRIVATE_DEFAULTS = {"birthday", "setup", "link", "quelle", "rollen", "ban", "unban", "timeout", "kick", "untimeout", "reinvite", "congratulate"}
 SCHEMA = {

@@ -537,6 +537,24 @@ class Doing(Case):
         await self.bot.perform(self.say("fünf"))
         self.assertEqual(self.fake.messages[-1]["text"], "fünf")
 
+    async def test_a_bot_that_is_off_does_not_lend_his_account(self):
+        await self.running("jarvis", "ultron")
+        self.store.change_settings({"bots": {"twitch": {"ultron": False}, "youtube": {"jarvis": False}}})
+        self.fake.drop[JARVIS] = "followers_only_mode"
+        await self.bot.perform(self.say("eins", persona="jarvis"))
+        self.assertEqual((self.fake.messages[-1]["sender"], self.fake.messages[-1]["text"]), (KANAL, "Jarvis: eins"))
+        self.fake.drop.clear()
+        await self.bot.disconnect("twitch:jarvis")
+        await self.bot.perform(self.say("zwei", persona="jarvis"))
+        self.assertEqual((self.fake.messages[-1]["sender"], self.fake.messages[-1]["text"]), (KANAL, "Jarvis: zwei"))
+        self.assertNotIn(ULTRON, [m["sender"] for m in self.fake.messages])
+        await self.fake.moderated("ban", VIEWER, MODERATOR)
+        await self.until(lambda: self.pauses)
+        self.assertEqual([entry["persona"] for entry in self.store.logs() if entry["kind"] == "bann"], ["jarvis"])
+        self.store.change_settings({"bots": {"twitch": {"ultron": True}}})
+        await self.bot.perform(self.say("drei", persona="jarvis"))
+        self.assertEqual((self.fake.messages[-1]["sender"], self.fake.messages[-1]["text"]), (ULTRON, "Jarvis: drei"))
+
     async def test_name_always(self):
         await self.running("jarvis")
         self.store.change_settings({"namen_zeigen": "immer"})

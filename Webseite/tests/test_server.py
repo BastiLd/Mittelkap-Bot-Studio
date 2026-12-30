@@ -344,6 +344,77 @@ class DashboardHTTPTests(unittest.IsolatedAsyncioTestCase):
         info = await self.client.get("/api/auth", headers=self.headers)
         self.assertFalse((await info.json())["authenticated"])
 
+    # --- the owner signs somebody out
+    UNKNOWN = {"error": "Bitte melde dich zuerst an."}
+    GONE = {"error": "Du wurdest abgemeldet. Melde dich einfach wieder an.", "signed_out": True}
+
+    async def somebody(self, name="freund"):
+        """A second person with two browsers. -> (csrf of the owner, id, [cookie, cookie])"""
+        csrf, _ = await self.setup_password()
+        auth = self.app["bus"].auth
+        user = auth.create_user(auth.get("owner"), username=name, display_name="Freund", record=server.password_record(PASSWORD), permissions=["social.view.chat"])
+        return csrf, user["id"], [await self.sign_in(name), await self.sign_in(name)]
+
+    async def sign_in(self, name):
+        async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as browser:
+            answer = await browser.post(self.client.make_url("/api/login"), json={"username": name, "password": PASSWORD}, headers=self.headers)
+            self.assertEqual(answer.status, 200, await answer.text())
+            return answer.cookies[server.COOKIE].value
+
+    async def look(self, cookie, path="/api/state"):
+        async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as browser:
+            answer = await browser.get(self.client.make_url(path), headers={**self.headers, **({"Cookie": f"{server.COOKIE}={cookie}"} if cookie else {})})
+            return answer.status, await answer.json()
+
+    async def test_signed_out_by_the_owner_says_so(self):
+        csrf, person, browsers = await self.somebody()
+        before = await self.look("ausgedacht", "/api/auth")
+        self.assertEqual((await self.post("/api/operator/aktion", {"art": "abmelden", "person": person}, csrf)).status, 200)
+        for cookie in browsers:
+            self.assertEqual(await self.look(cookie), (401, self.GONE))
+            status, info = await self.look(cookie, "/api/auth")
+            self.assertEqual((status, info["authenticated"], info["user"], info["signed_out"]), (200, False, None, True))
+        # A stranger learns nothing: same answers as before, with and without a cookie.
+        for cookie in ("", "ausgedacht", browsers[0] + "x", hashlib.sha256(browsers[0].encode()).hexdigest()):
+            self.assertEqual(await self.look(cookie), (401, self.UNKNOWN))
+            self.assertEqual(await self.look(cookie, "/api/auth"), before)
+        self.assertNotIn("signed_out", before[1])
+        # Signed in again everything is as always, and the owner himself was never touched.
+        again = await self.sign_in("freund")
+        self.assertEqual((await self.look(again))[0], 200)
+        self.assertEqual((await self.client.get("/api/state", headers=self.headers)).status, 200)
+
+    async def test_only_the_owner_signing_out_counts(self):
+        csrf, person, (first, second) = await self.somebody()
+        bus = self.app["bus"]
+        with bus.db:  # The time ran out.
+            bus.db.execute("UPDATE dashboard_sessions SET expires=? WHERE id=?", (time.time() - 1, hashlib.sha256(first.encode()).hexdigest()))
+        self.assertEqual((await self.post("/api/operator/aktion", {"art": "abmelden", "person": person}, csrf)).status, 200)
+        self.assertEqual(await self.look(first), (401, self.UNKNOWN))
+        self.assertEqual(await self.look(second), (401, self.GONE))
+        third = await self.sign_in("freund")  # New rights end a sign-in, too, but that is something else.
+        self.assertEqual((await self.client.patch(f"/api/users/{person}", json={"permissions": ["social.view.chat", "social.probe"]}, headers={**self.headers, "X-CSRF-Token": csrf})).status, 200)
+        self.assertEqual(await self.look(third), (401, self.UNKNOWN))
+        fourth = await self.sign_in("freund")
+        self.assertEqual((await self.post("/api/operator/aktion", {"art": "abmelden", "person": "gibt-es-nicht"}, csrf)).status // 100, 4)
+        self.assertEqual((await self.look(fourth))[0], 200)
+        self.assertEqual((await self.post("/api/operator/aktion", {"art": "sperren", "person": person}, csrf)).status, 200)
+        # With a closed account "sign in again" would be wrong, also for whoever was signed out before.
+        for cookie in (second, fourth):
+            self.assertEqual(await self.look(cookie), (401, self.UNKNOWN))
+
+    async def test_signing_oneself_out_is_nothing_special(self):
+        _, cookie = await self.setup_password()
+        csrf = (await (await self.client.get("/api/auth", headers=self.headers)).json())["csrf"]
+        self.assertEqual((await self.post("/api/logout", {}, csrf)).status, 200)
+        self.assertEqual(await self.look(cookie), (401, self.UNKNOWN))
+
+    async def test_broken_orders_of_the_owner_are_explained_as_before(self):
+        csrf, _ = await self.setup_password()
+        answer = await self.client.post("/api/operator/aktion", data=b"{kaputt", headers={**self.headers, "Content-Type": "application/json", "X-CSRF-Token": csrf})
+        self.assertEqual(answer.status, 400)
+        self.assertTrue((await answer.json())["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

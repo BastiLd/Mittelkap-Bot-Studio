@@ -6,27 +6,65 @@
 .fg-unsichtbar{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;min-height:0!important;padding:0!important;border:0!important}
 .fg svg{flex:0 0 auto}
 
-/* Auswahl der Plattform */
+/* Jarvis oder Ultron: zwei Karteireiter. Der gewählte gehört sichtbar zum farbigen Teil darunter. */
+.fg{--bot:#8fbcf0;--bot-tief:#2c68ab}.fg[data-wer=ultron]{--bot:#ef948b;--bot-tief:#ac383c}
+.fg .fg-frage-oben{font-size:17px!important;margin-bottom:14px}
+.fg-bots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:end}
+.fg-bot{--b:#8fbcf0;all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:flex-end;gap:16px;min-width:0;height:148px;padding:0 20px 0 14px;overflow:hidden;border-radius:18px 18px 0 0;color:var(--text);background:color-mix(in srgb,var(--b) 26%,var(--surface));transition:height .2s,background .2s}
+.fg-bot-ultron{--b:#ef948b}
+.fg-bot .figur{flex:0 0 auto;width:150px;height:auto;margin-bottom:-14px;transition:width .2s}
+.fg-bot-text{align-self:center;min-width:0;display:flex;flex-direction:column;gap:2px}
+.fg-bot strong{font:400 clamp(26px,3.2vw,36px)/1.1 var(--display)}.fg-bot small{font-size:17px;line-height:1.35;color:inherit}.fg-bot .fg-bot-wo{font-size:14px;margin-top:5px;opacity:.85}
+.fg-bot:hover{background:color-mix(in srgb,var(--b) 48%,var(--surface))}
+.fg-bot[aria-selected=true]{height:176px;background:var(--b);color:#16202f}.fg-bot[aria-selected=true] .figur{width:180px}
+.fg .fg-bot:not(:focus-visible),.fg .fg-tabs button:not([aria-selected=true],:focus-visible){box-shadow:none}.fg .fg-bot:focus-visible{box-shadow:inset 0 0 0 4px var(--accent)}.fg .fg-bot[aria-selected=true]:focus-visible{box-shadow:inset 0 0 0 3px #16202f}
+.fg-wer{background:var(--bot);color:#16202f;border-radius:0 0 18px 18px;padding:20px 24px 22px;margin-bottom:28px}
+.fg-wer-kopf{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:4px}
+.fg-wer h2{font:400 25px/1.2 var(--display);letter-spacing:0;color:inherit;margin:0}.fg .fg-wer p{color:inherit;margin:0}
+.fg-wer ul{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 26px}
+.fg-wer li{display:flex;gap:12px;align-items:flex-start;line-height:1.45}.fg-wer li svg{width:24px;height:24px}.fg-wer li span{min-width:0}
+.fg .fg-wer .fg-vorlesen{flex:0 0 auto;min-height:46px;background:#fffaf0;border-color:#16202f;color:#16202f}.fg .fg-wer .fg-vorlesen:hover{background:#fff}
+
+/* Twitch, YouTube oder TikTok */
+.fg-wo-titel{font:400 25px/1.2 var(--display);letter-spacing:0;margin:0 0 12px}
 .fg-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:12px;background:var(--chrome);margin-bottom:18px}
-.fg-tabs button{flex-direction:column;gap:1px;min-height:54px;padding:6px 8px;border:0;background:transparent;color:var(--muted);font-family:inherit;font-size:16px}
-.fg-tabs button small{font-weight:400;font-size:13px;line-height:1.3;color:inherit}
+.fg-tabs button{display:grid;grid-template-columns:auto auto;justify-content:center;justify-items:start;gap:0 12px;min-height:62px;padding:8px;border:0;background:transparent;color:var(--muted);font-family:inherit;font-size:17px;text-align:left}
+.fg-tabs .plattform-logo{grid-row:1/3;width:30px;height:30px;font-size:30px}
+.fg-tabs button>span{grid-column:2;align-self:end}.fg-tabs button small{grid-column:2;align-self:start;display:inline-flex;align-items:center;gap:4px;font-weight:400;font-size:14px;line-height:1.3;color:inherit}
+.fg-tabs small svg{width:15px;height:15px;stroke-width:2.6}.fg-tabs .fg-gut small{color:var(--good);font-weight:600}.fg-tabs .fg-aus .plattform-logo{opacity:.45}
 .fg-tabs button:hover{background:color-mix(in srgb,var(--surface) 55%,transparent);color:var(--text)}
 .fg-tabs button[aria-selected=true]{background:var(--surface);color:var(--text);box-shadow:0 1px 3px #0002}
 
-/* Kopf mit Figur und Balken */
-.fg-kopfteil{display:flex;align-items:flex-end;gap:14px;border-radius:16px;padding:18px 22px 0 14px;margin-bottom:16px;color:#16202f;background:#b9a5ec;overflow:hidden}
-.fg-kopfteil.fg-youtube{background:#ef9c84}.fg-kopfteil.fg-tiktok{background:#8fd0c6}
-.fg-kopfteil .figur{flex:0 0 132px;width:132px;margin-bottom:-10px}
-.fg-kopfteil>div{flex:1;min-width:0;align-self:center;padding-bottom:18px}
-.fg-kopfteil h2{font:400 clamp(23px,2.6vw,30px)/1.15 var(--display);letter-spacing:0;color:inherit;margin:0 0 5px;text-wrap:balance}
-.fg-kopfteil p{color:inherit;margin:0 0 12px}
-.fg-kopfteil .button-row{margin:0;gap:10px;display:flex;flex-wrap:wrap}
-.fg-kopfteil .knopf{background:#fffaf0;border-color:#16202f;color:#16202f}.fg-kopfteil .knopf:hover{background:#fff}
-.fg-balken{height:14px;border-radius:5px;background:#fffaf0;border:1px solid #16202f;overflow:hidden}
-.fg-balken span{display:block;height:100%;background:#2f7d4f;transition:width .35s ease}
+/* Der Schalter für diesen Bot auf dieser Plattform */
+.fg-kopfbild{display:block;width:44px;height:44px;object-fit:contain}
+.fg-schalter{display:flex;align-items:center;gap:16px;border:2px solid var(--bot-tief);border-radius:14px;background:var(--surface);padding:10px 20px 10px 12px;margin-bottom:22px}
+.fg-schalter>.fg-kopfbild{flex:0 0 60px;width:60px;height:60px;padding:6px;border-radius:12px;background:var(--bot)}
+.fg-schalter .schalter-zeile{flex:1;min-width:0;padding:4px 0;border:0}.fg-schalter label{font-size:18px;font-weight:600;line-height:1.3}.fg-schalter small{font-size:15px!important;line-height:1.5;color:var(--text)!important}
+.fg-schalter.aus{border-color:var(--line)}.fg-schalter.aus>.fg-kopfbild{background:var(--chrome);filter:grayscale(1);opacity:.75}
+.fg-ausgeschaltet{display:flex;align-items:center;gap:20px;border-radius:16px;background:var(--surface2);padding:16px 24px 0 16px;overflow:hidden}
+.fg-ausgeschaltet .figur{flex:0 0 150px;width:150px;margin-bottom:-12px}.fg-ausgeschaltet>div{min-width:0;padding-bottom:14px;max-width:62ch}.fg-ausgeschaltet h2{font:400 25px/1.2 var(--display);letter-spacing:0;margin:0 0 6px}
+
+/* Hier gibt es nichts zu tun: ein ruhiger Satz mit Jarvis daneben */
+.fg-ruhe{align-items:flex-end}.fg-ruhe>div{align-self:center;padding-bottom:16px}.fg-ruhe p{margin:0}.fg-ruheplatz{margin-bottom:26px}.fg #fg-seite>.fg-wo-titel{margin-top:4px}
+
+/* Wie weit bin ich */
+.fg-fortschritt{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:18px 20px 20px;margin-bottom:16px;display:flex;align-items:flex-end;gap:14px;overflow:hidden}
+.fg-fortschritt>div{flex:1;min-width:0;align-self:center}.fg-fortschritt .figur{flex:0 0 104px;width:104px;margin-bottom:-32px}
+.fg-fortschritt h2{font:400 23px/1.2 var(--display);letter-spacing:0;margin:0 0 5px;text-wrap:balance}.fg-fortschritt p{margin:0 0 12px}.fg-fortschritt p:last-child{margin:0}
+.fg-balken+.button-row{margin-top:14px!important}.fg-fortschritt .button-row{margin:0;gap:10px;display:flex;flex-wrap:wrap}
+.fg-oben{margin-bottom:26px}.fg-oben>:last-child{margin-bottom:0!important}
+.fg-balken{height:14px;border-radius:5px;background:var(--field);border:1px solid var(--muted);overflow:hidden}
+.fg-balken span{display:block;height:100%;background:var(--good);transition:width .35s ease}
+
+/* Überschrift mit Köpfen: für beide oder nur für einen */
+.fg-titelzeile{display:flex;align-items:center;gap:14px;margin-bottom:14px}.fg-titelzeile>div{min-width:0}.fg-titelzeile h2{font:400 25px/1.2 var(--display);letter-spacing:0;margin:0 0 2px}.fg-titelzeile p{margin:0}
+.fg-koepfe{flex:0 0 auto;display:flex}.fg-koepfe .fg-kopfbild{padding:5px;border-radius:11px;background:#8fbcf0;width:52px;height:52px;box-sizing:border-box}.fg-koepfe .fg-kopfbild[src*=ultron]{background:#ef948b}.fg-koepfe .fg-kopfbild+.fg-kopfbild{margin-left:5px}
+.fg-kachel{display:grid;place-items:center;width:52px;height:52px;border-radius:11px;background:var(--surface);border:1px solid var(--line)}.fg-kachel .plattform-logo{width:30px;height:30px;font-size:30px}
+.fg-titelzeile .fg-gut{display:flex;gap:8px;align-items:flex-start;color:var(--good);font-weight:600}.fg-gut>svg{width:22px;height:22px;margin-top:1px;stroke-width:2.4}
+.fg .fg-schon{display:flex;gap:10px;align-items:flex-start;color:var(--good);font-weight:600}.fg-schon svg{width:22px;height:22px;margin-top:1px;stroke-width:2.4}
 
 /* Schritte */
-.fg-schritte{list-style:none;margin:0 0 26px;padding:0;display:grid;gap:10px}
+.fg-schritte{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .fg-schritt{min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);scroll-margin-top:84px}
 .fg-schritt.offen{border-color:var(--accent);box-shadow:var(--heben)}
 .fg-kopf{margin:0;font:inherit}
@@ -35,11 +73,12 @@
 .fg-schritt.offen .fg-kopf button{padding-top:16px}.fg-schritt.offen .fg-kopf button:hover{background:transparent}
 .fg-nr{flex:0 0 38px;height:38px;display:grid;place-items:center;border-radius:10px;background:var(--chrome);color:var(--text);font:400 20px/1 var(--display)}
 .fg-schritt.offen .fg-nr{background:var(--accent);color:var(--surface)}
-.fg-schritt.fertig .fg-nr{background:color-mix(in srgb,var(--good) 22%,var(--surface));color:var(--good)}.fg-nr svg{width:22px;height:22px;stroke-width:2.4}
+.fg .fg-schritt.fertig .fg-nr{background:color-mix(in srgb,var(--good) 22%,var(--surface));color:var(--good)}.fg-nr svg{width:22px;height:22px;stroke-width:2.4}
 .fg-titel{flex:1;min-width:0;font-weight:600;font-size:17px;line-height:1.3;overflow-wrap:anywhere;hyphens:auto}
 .fg-schritt.offen .fg-titel{font:400 25px/1.2 var(--display)}
 .fg-schritt.fertig:not(.offen) .fg-titel{font-weight:400;color:var(--muted)}
-.fg-stand{font-size:14px;font-weight:600;color:var(--good)}
+.fg-stand{font-size:14px;font-weight:600;color:var(--good);text-align:right}.fg-kurz{display:none}
+.fg-eigen .fg-schritt.offen{border-color:var(--bot-tief)}.fg-eigen .fg-schritt.offen:not(.fertig) .fg-nr{background:var(--bot-tief);color:#fff}
 .fg-inhalt{padding:4px 22px 20px 66px}
 .fg-taste{display:inline;font-weight:600;font-size:.94em;padding:1px 7px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--surface2);color:var(--text);overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .fg-achtung{display:flex;gap:12px;align-items:flex-start;border-radius:10px;padding:12px 14px;margin:0 0 16px!important;background:color-mix(in srgb,var(--gold) 18%,var(--surface));border:1px solid color-mix(in srgb,var(--gold) 55%,var(--line))}
@@ -91,42 +130,65 @@
 .fg-hilfe>summary{display:inline-flex;align-items:center;min-height:46px;font-size:16px;padding:0;margin:0;cursor:pointer;font-weight:600;color:var(--accent);text-decoration:underline;text-underline-offset:4px;list-style:none;border-radius:6px}.fg-hilfe>summary::-webkit-details-marker{display:none}
 .fg-hilfe dl{margin:4px 0 14px;display:grid;gap:14px}.fg-hilfe dt{font-weight:600;margin-bottom:3px}.fg-hilfe dd{margin:0;padding-right:8px;line-height:1.6}
 
-/* Eigene Namen und „Gut zu wissen“ */
-.fg-alt .fg-schritte{margin:0}.fg-alt .fg-schritt.offen{box-shadow:none}.fg details.fg-alt{margin-bottom:26px}
-.fg-block{margin:0 0 26px}.fg-block>h2{font:400 25px/1.2 var(--display);letter-spacing:0;margin:0 0 8px}
-.fg-block .fg-schritte{margin:0}.fg-block .aufklapp-inhalt>:last-child{margin-bottom:0}
-.fg-block .fg-schritt.offen{box-shadow:none}
+/* Eigene Namen, TikTok und „Gut zu wissen“ */
+.fg-alt .fg-schritt.offen,.fg-eigen .fg-schritt.offen{box-shadow:none}
+.fg-block{margin:0 0 30px}.fg-block>h2{font:400 25px/1.2 var(--display);letter-spacing:0;margin:0 0 10px}
+.fg-block .aufklapp-inhalt>:last-child{margin-bottom:0}
 .fg-vergleich{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}.fg-vergleich span{display:block;font-size:14px;color:var(--muted);margin-bottom:4px}
-.fg .fg-chat{margin:0;border-radius:10px;background:var(--surface);border:1px solid var(--line);padding:10px 13px;overflow-wrap:anywhere}.fg-chat b{color:var(--accent)}.fg-chat .fg-chat-jarvis{color:color-mix(in srgb,var(--jarvis) 72%,var(--text))}
+.fg .fg-chat{margin:0;border-radius:10px;background:var(--surface);border:1px solid var(--line);padding:10px 13px;overflow-wrap:anywhere}.fg-eigen>.fg-chat{margin-bottom:14px}
+.fg-chat b{color:var(--accent);margin-right:4px}.fg-chat .fg-chat-jarvis{color:color-mix(in srgb,var(--jarvis) 45%,var(--text))}.fg-chat .fg-chat-ultron{color:color-mix(in srgb,var(--ultron) 55%,var(--text))}
 .fg-punkte{margin:0 0 12px;padding-left:22px;line-height:1.6}.fg-punkte li{margin-bottom:5px}
-.fg-warum{margin:0 0 18px}.fg-warum details.aufklapp{margin-bottom:14px}
-.fg-mod{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px}.fg-mod .feld{margin-bottom:10px}.fg-mod .fg-kopie{grid-template-columns:minmax(0,1fr)}.fg-mod .fg-kopie-knoepfe{grid-column:1;grid-row:auto;justify-content:flex-start;margin-top:6px}
+.fg-warum{display:flex;align-items:flex-end;gap:16px;border-radius:16px;background:#8fd0c6;color:#16202f;padding:18px 22px 0 12px;margin-bottom:12px;overflow:hidden}.fg-warum .figur{flex:0 0 128px;width:128px;margin-bottom:-12px}.fg-warum>div{min-width:0;align-self:center;padding-bottom:18px}
+.fg-warum h2{font:400 25px/1.2 var(--display);letter-spacing:0;color:inherit;margin:0 0 5px}.fg .fg-warum p{color:inherit}.fg .fg-warum .fg-vorlesen{background:#fffaf0;border-color:#16202f;color:#16202f}.fg .fg-warum .fg-vorlesen:hover{background:#fff}
+.fg-zuerst{margin-bottom:18px}
+.fg-mod .feld{margin-bottom:10px;max-width:420px}
 .fg .fg-fehler{color:var(--bad);font-weight:600;font-size:15px!important}
 .fg-ende{margin:0 0 10px!important}.fg .textknopf{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;font-size:15px}
 
 /* Viel Platz: Stand und „Gut zu wissen“ stehen rechts neben den Schritten. Gemessen wird der freie Platz,
    denn der geöffnete Helfer macht die Seite schmaler. */
 @container freigaben (min-width:880px){
- .fg-raster{display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto 1fr;gap:0 26px;align-items:start}
- .fg-oben,.fg-unten{grid-column:2}.fg-haupt{grid-column:1;grid-row:1/3}
- .fg-kopfteil{flex-direction:column-reverse;align-items:stretch;gap:4px;padding:20px 22px 0}.fg-kopfteil .figur{flex:none;width:170px;margin:0 auto -14px}.fg-kopfteil>div{padding-bottom:0}
- .fg-oben>.fg-achtung{margin-bottom:22px!important}.fg-unten .fg-block>h2{font-size:21px}
+ .fg-raster{display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto auto 1fr;gap:0 26px;align-items:start}
+ .fg-raster>:is(.fg-schalter,.fg-zuerst){grid-column:1;grid-row:1}.fg-oben{grid-column:2;grid-row:1/3}.fg-unten{grid-column:2;grid-row:3}.fg-haupt{grid-column:1;grid-row:2/4}
+ .fg-raster:not(:has(>:is(.fg-schalter,.fg-zuerst)))>.fg-haupt{grid-row:1/4}.fg-raster>.fg-ausgeschaltet{grid-column:1/-1;grid-row:2}
+ .fg-fortschritt{flex-direction:column-reverse;align-items:stretch}.fg-fortschritt>div{align-self:stretch}.fg-fortschritt .figur{flex:none;width:150px;margin:0 auto -34px}
+.fg-unten .fg-block>h2{font-size:21px}
+}
+@container freigaben (max-width:860px){
+ .fg-bots{gap:10px}.fg-bot{height:126px;padding:0 14px 0 8px;gap:10px}.fg-bot .figur{width:112px;margin-bottom:-10px}.fg-bot[aria-selected=true]{height:142px}.fg-bot[aria-selected=true] .figur{width:128px}
+ .fg-bot small{font-size:16px}
+}
+@container freigaben (max-width:640px){
+ .fg-bots{gap:8px;align-items:stretch}.fg-bot,.fg-bot[aria-selected=true]{flex-direction:column;align-items:center;justify-content:flex-start;gap:0;height:auto;padding:12px 6px 0;text-align:center;border-radius:14px 14px 0 0}
+ .fg-bot-text{align-self:stretch}.fg-bot .figur,.fg-bot[aria-selected=true] .figur{order:1;width:100px;margin:auto 0 -8px}.fg-bot strong{font-size:25px}.fg-bot small{font-size:15px}.fg-bot .fg-bot-wo{font-size:13px;margin:2px 0 6px}
+ .fg-warum,.fg-ausgeschaltet{display:grid;grid-template-columns:minmax(0,1fr) 88px;gap:0 12px;padding:16px 16px 18px}:is(.fg-warum,.fg-ausgeschaltet)>div{display:contents}:is(.fg-warum,.fg-ausgeschaltet) h2{align-self:center}
+ .fg-fortschritt:has(.figur){display:grid;grid-template-columns:minmax(0,1fr) 88px;gap:0 12px}.fg-fortschritt:has(.figur)>div{display:contents}.fg-fortschritt:has(.figur) h2{align-self:center}.fg-fortschritt .figur{grid-column:2;grid-row:1;width:88px;margin:-4px 0 6px}.fg-fortschritt:has(.figur) :is(p,.fg-balken,.button-row){grid-column:1/-1}
+ :is(.fg-warum,.fg-ausgeschaltet) .figur{grid-column:2;grid-row:1;width:88px;margin:0 0 8px}:is(.fg-warum,.fg-ausgeschaltet) p{grid-column:1/-1}.fg-ausgeschaltet p:last-child{margin:0}.fg-warum .fg-vorlesen{grid-column:1/-1;justify-self:start}
+ .fg-ruhe{grid-template-columns:minmax(0,1fr) 96px;grid-template-rows:auto 1fr;padding-bottom:0;gap:4px 12px}.fg-ruhe h2{align-self:end}.fg-ruhe .figur{grid-row:1/3;width:96px;align-self:end;margin:0 0 -8px}.fg-ruhe p,.fg-ruhe p:last-child{grid-column:1;padding-bottom:16px}
+ .fg-wer ul{grid-template-columns:minmax(0,1fr)}
+ .fg-lang{display:none}.fg-kurz{display:inline}
 }
 
 @media(max-width:800px),(max-height:520px) and (pointer:coarse){
+ .fg-wer{padding:16px 16px 18px;border-radius:0 0 14px 14px;margin-bottom:22px}
  .fg-tabs{margin-bottom:14px}
- .fg-kopfteil{padding:14px 16px 0 6px;gap:8px}.fg-kopfteil .figur{flex-basis:96px;width:96px}.fg-kopfteil>div{padding-bottom:14px}.fg-kopfteil h2{font-size:23px!important}
+ .fg-schalter{padding:10px 14px 10px 10px;gap:12px;margin-bottom:16px}.fg-schalter>.fg-kopfbild{flex-basis:48px;width:48px;height:48px;padding:5px;align-self:flex-start}.fg-schalter .schalter-zeile{gap:12px}.fg-schalter label{font-size:17px}
+ .fg-fortschritt{padding:14px 16px 16px}.fg-fortschritt h2{font-size:21px!important}
  .fg-schritt{scroll-margin-top:74px}
  .fg-kopf button{padding:9px 14px 9px 11px;gap:12px}.fg-inhalt{padding:4px 14px 16px}
  .fg-schritt.offen .fg-titel{font-size:22px}
  .fg-los .knopf{width:100%}
- .fg-block .aufklapp-inhalt{padding:10px}.fg-block .fg-inhalt{padding-inline:12px}
+ .fg-block .aufklapp-inhalt{padding:10px}.fg-block .aufklapp-inhalt .fg-inhalt{padding-inline:12px}
 }
 @media(max-width:560px){
+ .fg-wer h2{font-size:22px!important}.fg .fg-wer .fg-vorlesen{padding:8px 12px;gap:6px}
+ .fg-tabs button{grid-template-columns:minmax(0,1fr);justify-items:center;gap:3px;padding:9px 2px;font-size:16px;text-align:center}.fg-tabs button>span,.fg-tabs button small{grid-column:1}.fg-tabs button small{font-size:13px}.fg-tabs .plattform-logo{grid-row:auto;width:26px;height:26px;font-size:26px}
+ .fg-kachel{width:44px;height:44px}
+ .fg-titelzeile{align-items:flex-start;gap:11px}.fg-titelzeile h2,.fg-wo-titel{font-size:22px!important}.fg-koepfe .fg-kopfbild{width:40px;height:40px;padding:4px}.fg-gemeinsam .fg-koepfe{flex-direction:column}.fg-koepfe .fg-kopfbild+.fg-kopfbild{margin:4px 0 0}
  .fg-kopie{grid-template-columns:minmax(0,1fr)}.fg-kopie-knoepfe{grid-column:1;grid-row:auto;justify-content:stretch;margin-top:7px}.fg-kopie-knoepfe button{flex:1 1 0;padding-inline:8px}
  .fg-skizze{padding:9px}.fg-skizze-zeile{flex-wrap:wrap;position:relative;padding:7px 8px}.fg-skizze-name{flex:1 1 100%}.fg-skizze-zeile.an::after{position:absolute;right:8px;top:6px;padding:2px 8px}
- .fg-vergleich,.fg-mod{grid-template-columns:minmax(0,1fr)}
+ .fg-vergleich{grid-template-columns:minmax(0,1fr)}
  .fg-fuss>*{flex:1 1 130px;justify-content:center}
 }
-@media(prefers-reduced-motion:reduce){.fg-balken span{transition:none}}
-html[data-reduced-motion=true] .fg-balken span{transition:none}
+@media(prefers-reduced-motion:reduce){.fg-balken span,.fg-bot,.fg-bot .figur{transition:none}}
+html[data-reduced-motion=true] :is(.fg-balken span,.fg-bot,.fg-bot .figur){transition:none}

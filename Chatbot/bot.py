@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 sys.dont_write_bytecode = True
 
 from social import schema  # noqa: E402
+from social.oversight import Oversight  # noqa: E402
 from social.store import SocialStore, social_path  # noqa: E402
 from social.vault import Vault  # noqa: E402
 from social.worker import Worker, describe  # noqa: E402
@@ -83,7 +84,7 @@ def connectors(store, vault):
     return result
 
 
-async def serve(store, vault):
+async def serve(store, vault, oversight=None):
     from social.engine import Engine
     stop, loop = asyncio.Event(), asyncio.get_running_loop()
     # Texts of unexpected faults could contain chat or access data, so only kind and place are written down.
@@ -94,17 +95,18 @@ async def serve(store, vault):
             loop.add_signal_handler(sig, stop.set)
         except NotImplementedError:  # Windows
             signal.signal(sig, lambda *_: loop.call_soon_threadsafe(stop.set))
-    await Worker(store, vault, connectors(store, vault), Engine(store)).run(stop)
+    await Worker(store, vault, connectors(store, vault), Engine(store, oversight=oversight)).run(stop)
 
 
 def run():
     try:
         folder = social_path()
         with InstanceLock(folder.with_name("social.lock")):
-            store = SocialStore()
+            store, oversight = SocialStore(), Oversight(folder.with_name("control.sqlite"))  # The website keeps its own database there.
             try:
-                asyncio.run(serve(store, Vault()))
+                asyncio.run(serve(store, Vault(), oversight))
             finally:
+                oversight.close()
                 store.close()
         return 0
     except KeyboardInterrupt:

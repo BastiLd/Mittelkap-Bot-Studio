@@ -219,11 +219,15 @@ const merke={lies(k){try{return localStorage.getItem('helfer-'+k);}catch(e){retu
 const bereichVon=key=>pages[key]?.bereich||'';
 const seitenName=key=>{const p=pages[key];if(!p)return '';return p.bereich==='allgemein'||key==='social'||key==='overview'?`${key==='social'||key==='overview'?BEREICHE[p.bereich].label+', ':''}${p.label}`:`${BEREICHE[p.bereich].label}, ${p.label}`;};
 
-/* Wissen erst holen, wenn es gebraucht wird. */
-let maschine=null,ladend=null;
+/* Wissen erst holen, wenn es gebraucht wird. Die Themen unter „besitzer“ kommen nur dazu, solange wirklich der Besitzer angemeldet ist. */
+let maschine=null,ladend=null,wissen=null,fuerChef=false;
+function wissenBauen(){
+ const chef=!!currentUser?.is_owner;if(maschine&&fuerChef===chef)return maschine;
+ fuerChef=chef;maschine=suchmaschine(chef?{...wissen,themen:[...wissen.themen,...(wissen.besitzer||[])]}:wissen);maschine.wissen=wissen;return maschine;
+}
 function wissenLaden(){
- if(maschine)return Promise.resolve(maschine);
- if(!ladend)ladend=fetch('/static/helfer-wissen.json',{credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(w=>{maschine=suchmaschine(w);maschine.wissen=w;return maschine;}).catch(()=>{ladend=null;throw Error('Ich konnte die Hilfe nicht laden. Prüf dein Internet und versuch es noch einmal.');});
+ if(wissen)return Promise.resolve(wissenBauen());
+ if(!ladend)ladend=fetch('/static/helfer-wissen.json',{credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(w=>{wissen=w;return wissenBauen();}).catch(()=>{ladend=null;throw Error('Ich konnte die Hilfe nicht laden. Prüf dein Internet und versuch es noch einmal.');});
  return ladend;
 }
 // Freie KI-Antworten sind nur an, wenn der Server sie ausdrücklich erlaubt (HELPER_KI_ANTWORTEN=1). Kleine Modelle erfinden zu viel.
@@ -510,7 +514,16 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&offen()&&!$('dialog
 new MutationObserver(()=>{if($('#app').hidden){schliessen(false);verlauf.innerHTML='';letztes=null;letzteAuswahl=[];kiGefragt=0;}}).observe($('#app'),{attributes:true,attributeFilter:['hidden']});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){hoert?.abbruch();eingabe.ruhe();leseStopp();}});
 
-/* Der Knopf macht Platz: über der Speichern-Zeile, und zur Seite, wenn er sonst einen anderen Knopf verdeckt. */
+/* Steht unter dem Knopf gerade Text? Angesehen wird nur, was genau dort liegt. */
+function textDarunter(k){
+ const inhalt=$('main'),strecke=document.createRange(),schon=new Set();
+ for(let x=k.left+3;x<k.right;x+=14)for(let y=k.top+3;y<k.bottom;y+=14)for(const el of document.elementsFromPoint(x,y)){
+  if(schon.has(el)||!inhalt.contains(el))continue;schon.add(el);
+  for(const n of el.childNodes){if(n.nodeType!==3||!n.data.trim())continue;strecke.selectNodeContents(n);for(const r of strecke.getClientRects())if(r.width>2&&r.left<k.right-2&&r.right>k.left+2&&r.top<k.bottom-2&&r.bottom>k.top+2)return true;}
+ }
+ return false;
+}
+/* Der Knopf macht Platz: über der Speichern-Zeile, und zur Seite, wenn er sonst einen anderen Knopf verdeckt. Am Handy auch, wenn er auf Text liegt. */
 function knopfPlatz(){
  const tippt=schmal.matches&&document.activeElement?.matches?.('#content input:not([type=checkbox]):not([type=radio]),#content textarea,#content select');
  knopf.hidden=offen()||page==='hilfe'||tippt||document.body.classList.contains('mobile-nav-open');if(knopf.hidden)return;
@@ -524,7 +537,7 @@ function knopfPlatz(){
  const eng=$$('button,select,input,textarea,a.knopf,[role=button],summary',$('#content')).some(el=>{
   if(el.closest('.speichern')&&zeile&&zeile.contains(el))return false;const r=el.getBoundingClientRect();if(!r.width||!r.height||r.bottom<0||r.top>innerHeight||!trifft(r)||!sichtbar(el))return false;
   if(el.matches('button,select,.schalter,a.knopf'))return r.width<innerWidth*.72||el.matches('.primary,select');
-  return Math.min(r.right,kasten.right)-Math.max(r.left,kasten.left)>r.width*.3;});
+  return Math.min(r.right,kasten.right)-Math.max(r.left,kasten.left)>r.width*.3;})||schmal.matches&&textDarunter(kasten);
  knopf.style.setProperty('--helfer-hub',hub+'px');knopf.classList.toggle('beiseite',eng);void r0;
 }
 let platzUhr=0;const platzBald=(ms=180)=>{clearTimeout(platzUhr);platzUhr=setTimeout(knopfPlatz,ms);};
@@ -536,7 +549,7 @@ document.addEventListener('seite',()=>{leseStopp();if(offen()&&$('.helfer-start'
 window.helfer={oeffnen,schliessen,hinbringen:id=>wissenLaden().then(()=>{const t=themaVon(id);if(t)return hinbringen(t);})};
 
 /* ---------- 3. Seite „Hilfe“ ---------- */
-const REIHE=['','home','freigaben','hilfe','access','overview','channels','sources','commands','embeds','settings','members','moderation','xp','logs','social','social-verbinden','social-befehle','social-links','social-timer','social-schutz','social-stimme','social-chat','social-gewinnspiel','social-probe'];
+const REIHE=['','home','operator','freigaben','hilfe','access','overview','channels','sources','commands','embeds','settings','members','moderation','xp','logs','social','social-verbinden','social-befehle','social-links','social-timer','social-schutz','social-stimme','social-chat','social-gewinnspiel','social-probe'];
 async function hilfeSeite(){
  const inhalt=$('#content');inhalt.innerHTML='<div class="panel laden">Einen Moment …</div>';
  try{await wissenLaden();}catch(e){inhalt.innerHTML=empty('Die Hilfe lädt gerade nicht.',e.message);return;}

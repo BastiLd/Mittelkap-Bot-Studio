@@ -11,8 +11,10 @@ const lese=name=>fs.readFileSync(STATIC+name,'utf8');
 const helfer=createRequire(import.meta.url)(STATIC+'helfer.js');
 const wissen=JSON.parse(lese('helfer-wissen.json'));
 const maschine=helfer.suchmaschine(wissen);
+/* So sucht es beim Besitzer: Bei ihm kommen die Themen aus „besitzer“ dazu. */
+const maschineBesitzer=helfer.suchmaschine({...wissen,themen:[...wissen.themen,...wissen.besitzer]});
 const SEITEN='home freigaben hilfe access overview channels sources commands xp embeds settings logs members moderation social social-chat social-befehle social-links social-timer social-schutz social-gewinnspiel social-stimme social-probe social-verbinden'.split(' ');
-const bereich=seite=>!seite?'':/^(home|freigaben|hilfe|access)$/.test(seite)?'allgemein':seite.startsWith('social')?'social':'discord';
+const bereich=seite=>!seite?'':/^(home|freigaben|hilfe|access|operator)$/.test(seite)?'allgemein':seite.startsWith('social')?'social':'discord';
 const hilfe=(()=>{const w={};vm.runInNewContext(lese('hilfe-einfach.js'),{window:w});return w.hilfeEinfach;})();
 const saetze=text=>text.replace(/\d+\./g,'0').split(/[.!?](?=\s|$|“)/).filter(s=>/[a-zäöüß]/i.test(s)).length;
 
@@ -171,7 +173,59 @@ const FRAGEN=[
  ["punkte verschenkn","xp-geben"],["doppel punkte event","doppel-xp"],["welcher rang bin ich","rang"],
  ["jemand vom server schmeißen",["dc-kicken","dc-bannen"]],["jemand im discord muten","dc-pause"],["ban im discord wegmachen","dc-entbannen"],
  ["was war los im discord","protokoll"],["einen user suchen","mitglied-suchen"],["was is a kick","wort:Kick"],
- ["was heißt shoutout","wort:Shoutout"]
+ ["was heißt shoutout","wort:Shoutout"],
+ // Rundgang, Vorlagen und „Was kann ich hier machen?“
+ ["rundgang startn","rundgang"],["rundgang nochma machen","rundgang"],["jarvis zeig mir ma alles","rundgang"],["kanst du mich rumführen","rundgang"],
+ ["erklär mir soschal media","rundgang"],["ich hab den rundgang weg gedrückt","rundgang","social"],["tutorial startn","rundgang"],["jarvis sol mir alles erklärn","rundgang"],["wo is die tour","rundgang"],
+ ["vorlagen für befele","befehl-vorlagen"],["gibts da vorlagn","befehl-vorlagen","social-befehle"],["fertige vorlage für ein befehl","befehl-vorlagen"],["mir felt kein befehl ein","befehl-vorlagen"],
+ ["würfl befehl","befehl-vorlagen"],["befehl für die regln","befehl-vorlagen"],["ideen für befele","befehl-vorlagen"],["lustige befele für den chat","befehl-vorlagen"],
+ ["welche befele gibt es schon","befehlsliste"],["gibt es schon befehle","befehlsliste"],["vordefinirte befehle","befehlsliste"],["welche befehle sin schon fertig","befehlsliste"],["eingebaute befele","befehlsliste"],
+ ["kan ich eigene befehle machen","befehl-neu"],["eigenen befehl anlegn","befehl-neu"],["ich wil selber befele machen","befehl-neu"],["befel selbst machen","befehl-neu"],
+ ["was kann ich bei soschal media machen","social-uebersicht"],["was kan der chat bot alles","social-uebersicht"],["was kann ich mit den bots machen","social-uebersicht"],["was geht hier alles","social-uebersicht","social"],["was könen jarvis und ultron im stream","social-uebersicht"],
+ ["da steht link felt noch","befehl-link-fehlt","social-befehle"],["jarvis sagt den link gibts noch nich","befehl-link-fehlt"],
+ // Jarvis und Ultron getrennt: wer macht was, wer ist wo an, eigener Name, Aufgaben
+ ["auf jutub wil ich nur jarvis","nur-jarvis"],["nur jarvis bei youtub","nur-jarvis"],["ich brauch den ultron auf yt nich","nur-jarvis"],["ultron sol auf youtube nix machn","nur-jarvis"],["ultron ausmachn","nur-jarvis"],
+ ["ultron weg machen bei youtube","nur-jarvis"],["mach ultron auf youtube aus","nur-jarvis"],["wie schalt ich ultron ab","nur-jarvis"],["ich mag den ultron nich der sol weg","nur-jarvis"],["kan ich nur einen von beiden nehmen",["nur-jarvis","jarvis-ultron"]],
+ ["nur ultron behaltn","nur-ultron"],["ich wil nur den ultron","nur-ultron"],["jarvis ausschaltn auf twitch","nur-ultron"],["jarvis brauch ich nich","nur-ultron"],["mach jarvis aus","nur-ultron"],
+ ["wer macht den was","jarvis-ultron"],["wer macht was von den zwei","jarvis-ultron"],["was is der unterschied von jarvis und ultron","jarvis-ultron"],["wer von den zwei löscht die nachrichten","jarvis-ultron"],["wer schikt meine links","jarvis-ultron"],
+ ["jarvis sol sein eigenen namen haben","bot-konto"],["jarvis eigenen namen gebn","bot-konto"],["kan der bot anders heisen","bot-konto"],["ich will das da jarvis steht und nich mein name","bot-konto"],["wie nenn ich den bot um","bot-konto"],
+ ["jarvis sol keine gewinspiele mehr machen","chat-aufgaben"],["jarvis sol keine links mehr schikn","chat-aufgaben"],["ultron sol keinem mehr pause geben","chat-aufgaben"],["ultron sol keinen banen","chat-aufgaben"],["aufgabn von jarvis im chat ausschaltn","chat-aufgaben"],
+ ["gewinnspiele ganz aus machen","chat-aufgaben"],["bot sol keine befehle mehr beantworten im stream","chat-aufgaben"],["aufgabe ausschaltn",["chat-aufgaben","aufgaben"]],["aufgabe ausschaltn","aufgaben","settings"],["aufgabe ausschaltn","chat-aufgaben","social-verbinden"],
+ // Freigaben mit zwei Bots
+ ["muss ich die freigabe für ultron nochma machen","freigaben"],["wie richte ich jarvis ein","freigaben"],["freigabe für ultron","freigaben"],["was is ein brand konto","youtube-freigeben"],["google wil meine kreditkarte","youtube-freigeben"],
+ ["twitch wil meine handynummer","twitch-freigeben"],["wie mach ich ultron zum mod","bot-mod"],["brauch jarvis ein schwert","bot-mod"],
+ // Wenn Basti zuschaut, pausiert, zustimmen will oder etwas abgeschlossen hat
+ ["was is das für ein auge da oben","auge"],["da is so ein auge","auge"],["was heist das auge","auge"],["kan basti mich sehn","auge"],["sieht der basti was ich mach","auge"],["schaut mir wer zu","auge"],["wieso schaut basti zu","auge"],
+ ["warum hab ich pause","warum-pause"],["wiso bin ich im taimaut","warum-pause"],["basti hat mich pausirt","warum-pause"],["wan darf ich wieder rein","warum-pause"],["ich hab pause bekomen warum","warum-pause"],["wie lang geht meine pause noch","warum-pause"],
+ ["warum wartet das","warum-wartet"],["meine änderung wartet immer noch","warum-wartet"],["da steht wartet auf basti","warum-wartet"],["wan sagt basti ja","warum-wartet"],["wieso gilt das noch nich was ich geändert hab","warum-wartet"],["basti hat nein gesagt was jetz","warum-wartet"],
+ ["warum is das gesperrt","warum-gesperrt"],["da is ein schloss dran","warum-gesperrt"],["was macht das kleine schloss da","warum-gesperrt"],["ich kan den befehl nich ändern da is ein schloss","warum-gesperrt"],["die seite is gesperrt","warum-gesperrt"],["warum kan ich nur schaun","warum-gesperrt"],["ich bin eingefrorn","warum-gesperrt"],
+ ["youtube bitte ohne den ultron","nur-jarvis"],["kann der jarvis auf jutub alleine sein","nur-jarvis"],["ultron da nich haben wollen auf youtube","nur-jarvis"],["den roten bot weg","nur-jarvis"],["jarvis im twitch chat abstelln","nur-ultron"],
+ ["bei twitch reicht mir ultron","nur-ultron"],["für was is eigentlich der ultron gut","jarvis-ultron"],["wer von den bots begrüßt und wer straft","jarvis-ultron"],["welcher von beiden macht die links","jarvis-ultron"],["sollen die bots mit ihrem eigenen namen schreiben","bot-konto"],
+ ["es soll nich mein kanalname dastehn wenn jarvis schreibt",["bot-konto","name-davor"]],["jarvis extra konto bei twitch","bot-konto"],["kein gewinnspiel mehr von jarvis","chat-aufgaben"],["ultron darf keine leute mehr rauswerfen","chat-aufgaben"],["jarvis sol nur links schicken sonst nix","chat-aufgaben"],
+ ["jarvis im chat was abgewöhnen","chat-aufgaben"],["was sol das auge oben bedeutn","auge"],["auge oben an der seite was is des","auge"],["guckt basti mir zu","auge"],["kan der sehn was ich tippe","auge"],
+ ["ich hab taimaut gekrigt","warum-pause"],["da is ein bild mit ultron und ich kan nix machen","warum-pause"],["wie lang mus ich noch wartn bis ich wieder darf","warum-pause"],["basti hat mich gesperrt für 10 minuten","warum-pause"],["ich hab was geändert und jetz steht da es wartet","warum-wartet"],
+ ["basti sol das erst erlaubn","warum-wartet"],["wan gilt mein neuer befehl",["warum-wartet","aenderung-kommt-nicht","befehl-neu"]],["hat basti schon ja gesagt","warum-wartet"],["wieso is bei dem befehl ein schloss","warum-gesperrt"],["kan den link nich ändern is zugesperrt","warum-gesperrt"],
+ ["seite is abgeschlossn","warum-gesperrt"],["basti hat was zugesperrt","warum-gesperrt"],["wie mach ich twitch frei für jarvis",["twitch-freigeben","freigaben"]],["mus ich mich bei google anmelden für den bot",["youtube-freigeben","youtube-verbinden"]],["handy code twitch wo",["twitch-freigeben","code-eingeben"]],
+ ["ultron zum mod ernenen","bot-mod"],["ultron nur auf twitch und nich auf yt","nur-jarvis"],["yt mach ich nur mit jarvis","nur-jarvis"],["wie werd ich den ultron los","nur-jarvis"],["auf youtube sol nur einer sein","nur-jarvis"],
+ ["kan jarvis da weg und nur ultron bleibt","nur-ultron"],["ich brauch nur schutz kein jarvis","nur-ultron"],["jarvis stört mich im stream wie krieg ich den weg","nur-ultron"],["wer is für die pausen zuständig","jarvis-ultron"],["macht ultron auch gewinnspiele","jarvis-ultron"],
+ ["wozu brauch ich den jarvis überhaupt","jarvis-ultron"],["bot sol sein eigenes twitch konto kriegn","bot-konto"],["kan ich dem jarvis nen andern namen gebn","bot-konto"],["die leute sehn immer mein namen wenn der bot schreibt","bot-konto"],["links schicken vom jarvis ausstelln","chat-aufgaben"],
+ ["ultron darf keine pausen mehr verteiln","chat-aufgaben"],["eine sache vom bot im stream ausschaltn","chat-aufgaben"],["oben is so ein kleines auge was sol das","auge"],["liest basti mit was ich schreib","auge"],["wird das aufgezeichnet was ich hier klick","auge"],
+ ["beobachtet der mich","auge"],["ich krieg nur ein bild mit pause","warum-pause"],["wieso darf ich grad nix",["warum-pause","warum-gesperrt","recht-fehlt"]],["wer hat mir den timeout gegebn",["warum-pause","chat-verlauf"]],["wan is mein timeout rum","warum-pause"],
+ ["da oben steht eine änderung wartet","warum-wartet"],["wieso mus basti das erlaubn","warum-wartet"],["mein befehl is noch nich da weil basti ja sagen mus","warum-wartet"],["was heist das schloss zeichen","warum-gesperrt"],["kan den schutz nich umstellen is gesperrt","warum-gesperrt"],
+ ["da steht basti hat das gesperrt","warum-gesperrt"],["jutub nur mit dem jarvis bitte","nur-jarvis"],["der ultron sol auf meinem youtube kanal nich dabei sein","nur-jarvis"],["wo kan ich ultron ausknipsen","nur-jarvis"],["einen bot ganz weg machen",["nur-jarvis","nur-ultron","trennen"]],
+ ["jarvis sol auf twitch aus sein","nur-ultron"],["wer löscht den spam",["jarvis-ultron","schutz-spam"]],["was kan der ultron alles","jarvis-ultron"],["welcher is der der aufpasst","jarvis-ultron"],["jarvis mit eigenem profil auf twitch","bot-konto"],
+ ["es sieht aus als würd ich das selber schreibn",["bot-konto","name-davor"]],["gewinspiele abstelln","chat-aufgaben"],["ultron sol nur aufpassen aber keinen timeout gebn","chat-aufgaben"],["is das auge gefährlich","auge"],["kan basti meine passwörter lesen","auge"],
+ ["seh ich wen mir basti zuschaut","auge"],["taimaut für mich warum","warum-pause"],["mein bildschirm is blockiert da steht pause","warum-pause"],["ich hab gespeichert aber es wartet","warum-wartet"],["hat der das schon genemigt","warum-wartet"],
+ ["wiso is da n schloss","warum-gesperrt"],["ich kan nur gucken und nix ändern da is n schloss","warum-gesperrt"],["der timer is zugesperrt","warum-gesperrt"]
+];
+/* Diese Themen gibt es nur für den Besitzer. */
+const FRAGEN_BESITZER=[
+ ["freund timeout geben","op-timeout"],["wie geb ich meinem freund taimaut auf der seite","op-timeout"],["ich wil dem typ auf der webseite ne pause gebn","op-timeout"],["den moderator kurz aus der seite sperrn","op-timeout"],
+ ["was macht mein freund grad","op-zuschauen"],["ich wil sehn was er drückt","op-zuschauen"],["wem kan ich zuschaun","op-zuschauen"],["wer is grad online","op-zuschauen"],["live zugucken was er macht","op-zuschauen"],
+ ["wo is die operator seite","op-seite"],["operater seite öffnen","op-seite"],["was kan ich als operator machn","op-seite"],["wie frier ich ihn ein","op-seite"],["änderung erst erlauben bevor sie gilt","op-seite"],
+ ["was der freund geändert hat rückgängig machen","op-rueckgaengig"],["er hat was kaputt gemacht ich wil das zurück","op-rueckgaengig"],["rückgängig machn","op-rueckgaengig"],["wer hat den befehl gelöscht","op-rueckgaengig"],["alles zurück auf gestern","op-rueckgaengig"],["hol den gelöschten befehl zurück","op-rueckgaengig"],
+ ["not aus drückn","op-notaus"],["alle bots sofort aus","op-notaus"],["bots spinnen sofort stop","op-notaus"],["webseite nur für mich","op-notaus"],["alle raus aus der seite","op-notaus"],
+ ["befehlszeile öffnen","op-befehlszeile"],["slash befehle für operator","op-befehlszeile"],["konsole","op-befehlszeile"],["wo tipp ich /timeout ein","op-befehlszeile"]
 ];
 /* Hat nichts mit der Webseite zu tun: Hier darf nie eine sichere Antwort kommen. */
 const UNSINN=[
@@ -200,7 +254,7 @@ const UNSINN=[
  "kennst du gute filme"
 ];
 
-function fragen(liste){
+function fragen(liste,maschine){
  const r={richtig:0,vorschlag:0,falsch:[],verfehlt:[]};
  for(const [frage,soll,seite] of liste){
   const a=maschine.suche(frage,{seite,bereich}),ziel=[].concat(soll);
@@ -213,13 +267,28 @@ function fragen(liste){
 
 test('findet zu vertippten und gesprochenen Fragen das richtige Thema',t=>{
  assert.ok(FRAGEN.length>=80);
- const start=performance.now(),r=fragen(FRAGEN),ms=(performance.now()-start)/FRAGEN.length,n=FRAGEN.length,p=x=>(x/n*100).toFixed(1)+' %';
+ const start=performance.now(),r=fragen(FRAGEN,maschine),ms=(performance.now()-start)/FRAGEN.length,n=FRAGEN.length,p=x=>(x/n*100).toFixed(1)+' %';
  t.diagnostic(`${n} Fragen: ${p(r.richtig+r.vorschlag)} gefunden, davon ${p(r.richtig)} direkt und ${p(r.vorschlag)} als Vorschlag; falsch ${r.falsch.length}, nicht gefunden ${r.verfehlt.length}; ${ms.toFixed(1)} ms je Frage`);
  for(const x of [...r.falsch,...r.verfehlt])t.diagnostic(x);
  assert.ok((r.richtig+r.vorschlag)/n>=.95,'weniger als 95 Prozent gefunden');
  assert.ok(r.richtig/n>=.8,'zu selten direkt beantwortet');
  assert.ok(r.falsch.length/n<=.02,'zu oft sicher und falsch');
  assert.ok(ms<60,'zu langsam');
+});
+test('beim Besitzer kommen die Operator-Themen dazu, und alles andere klappt wie vorher',t=>{
+ const eigene=fragen(FRAGEN_BESITZER,maschineBesitzer),alle=fragen(FRAGEN,maschineBesitzer);
+ for(const x of [...eigene.falsch,...eigene.verfehlt,...alle.falsch,...alle.verfehlt])t.diagnostic(x);
+ t.diagnostic(`${FRAGEN_BESITZER.length} eigene Fragen: ${eigene.richtig} direkt, ${eigene.vorschlag} als Vorschlag`);
+ assert.deepEqual(eigene.falsch,[]);assert.ok((eigene.richtig+eigene.vorschlag)/FRAGEN_BESITZER.length>=.95);
+ assert.ok((alle.richtig+alle.vorschlag)/FRAGEN.length>=.95);assert.ok(alle.falsch.length/FRAGEN.length<=.02);
+ assert.deepEqual(UNSINN.filter(f=>['sicher','wort'].includes(maschineBesitzer.suche(f,{bereich}).art)),[]);
+});
+test('Operator-Themen stehen getrennt und werden sonst niemandem angeboten',()=>{
+ assert.ok(wissen.besitzer.length>=6);assert.ok(wissen.besitzer.every(t=>t.seite==='operator'));
+ assert.ok(!wissen.themen.some(t=>t.seite==='operator'||/operator|not-aus|befehlszeile/i.test([t.titel,t.kurz,...t.schritte,t.beispiel].join(' '))));
+ for(const [frage] of FRAGEN_BESITZER){const a=maschine.suche(frage,{bereich});assert.ok(![a.thema,...(a.themen||[])].some(t=>t?.seite==='operator')&&!a.beste.some(id=>id.startsWith('op-')),frage);}
+ // Wer die Liste „besitzer“ benutzt, muss vorher nachsehen, ob es wirklich der Besitzer ist.
+ for(const zeile of lese('helfer.js').split('\n').filter(z=>/\.besitzer\b/.test(z)))assert.match(zeile,/is_owner|chef/);
 });
 test('gibt bei fremden Fragen keine sichere Antwort',t=>{
  const sicher=UNSINN.filter(f=>['sicher','wort'].includes(maschine.suche(f,{bereich}).art)),nichts=UNSINN.filter(f=>maschine.suche(f,{bereich}).art==='nichts');
@@ -244,9 +313,9 @@ test('Kölner Phonetik und Buchstabendreher stimmen',()=>{
 });
 test('Wissen ist vollständig und einfach geschrieben',()=>{
  assert.ok(wissen.themen.length>=90);const ids=new Set();
- for(const t of wissen.themen){
+ for(const t of [...wissen.themen,...wissen.besitzer]){
   assert.ok(!ids.has(t.id),'doppelt: '+t.id);ids.add(t.id);
-  assert.ok(t.titel&&t.kurz&&Array.isArray(t.schritte)&&Array.isArray(t.felder)&&t.worte.length>=5,t.id);assert.ok(t.seite===''||SEITEN.includes(t.seite),t.id+': Seite '+t.seite);
+  assert.ok(t.titel&&t.kurz&&Array.isArray(t.schritte)&&Array.isArray(t.felder)&&t.worte.length>=5,t.id);assert.ok(t.seite===''||t.seite==='operator'||SEITEN.includes(t.seite),t.id+': Seite '+t.seite);
   assert.ok(saetze(t.kurz)<=2,t.id+': zu lang: '+t.kurz);assert.ok(t.schritte.length<=4,t.id);
   assert.doesNotMatch([t.titel,t.kurz,...t.schritte,t.beispiel].join(' '),/OAuth|Token|API|Tippfehler|Rechtschreib/i,t.id);
  }
@@ -255,8 +324,12 @@ test('Wissen ist vollständig und einfach geschrieben',()=>{
 });
 test('Knöpfe und Felder aus der Hilfe gibt es auf den Seiten wirklich',()=>{
  const eigene=/^(helfer|hilfe-einfach|help)\.js$/,quelle=fs.readdirSync(STATIC).filter(f=>f.endsWith('.js')&&!eigene.test(f)).map(lese).join('\n')+fs.readFileSync(STATIC+'../index.html','utf8');
- const fehlt=wissen.themen.flatMap(t=>t.felder.filter(f=>!/^[#.[]|^input/.test(f)&&!quelle.includes(f)).map(f=>t.id+': '+f));
+ const fehlt=[...wissen.themen,...wissen.besitzer].flatMap(t=>t.felder.filter(f=>!/^[#.[]|^input/.test(f)&&!quelle.includes(f)).map(f=>t.id+': '+f));
  assert.deepEqual(fehlt,[],'Beschriftung wurde geändert – bitte auch in helfer-wissen.json ändern');
+});
+test('Rechte in der Hilfe stehen wirklich im Rechtekatalog',()=>{
+ const katalog=fs.readFileSync(STATIC+'../../../Jarvis/botapp/dashboard_auth.py','utf8');
+ for(const t of [...wissen.themen,...wissen.besitzer])for(const r of t.recht||[])assert.ok(katalog.includes(`"${r}"`),t.id+': '+r);
 });
 test('jede Seite und jedes i hat eine einfache Erklärung',()=>{
  for(const s of ['start',...SEITEN])assert.ok(hilfe.seiten[s]?.kurz,'Seite '+s);
@@ -264,4 +337,57 @@ test('jede Seite und jedes i hat eine einfache Erklärung',()=>{
  for(const f of felder)assert.ok(hilfe.felder[f]?.kurz&&hilfe.felder[f].beispiel,'Feld '+f);
  for(const datei of fs.readdirSync(STATIC).filter(f=>f.endsWith('.js')))for(const m of lese(datei).matchAll(/hilfe:'([a-z][a-z0-9_]*)'/g))assert.ok(hilfe.felder[m[1]],datei+': hilfe '+m[1]);
  for(const [name,h] of [...Object.entries(hilfe.seiten),...Object.entries(hilfe.felder)])assert.ok(saetze(h.kurz)<=2,name+': '+h.kurz);
+});
+test('Vorlagen für Befehle passen zu dem, was der Bot kann',()=>{
+ const quelle=lese('social.js'),teil=(von,bis)=>quelle.slice(quelle.indexOf(von),quelle.indexOf(bis,quelle.indexOf(von))),w={};
+ vm.runInNewContext(`${teil('const LINKART=','const linkArt=')}${teil('const ohneUhr=','const vorlage=')}w.links=LINKART;w.gruppen=VORLAGEN;w.uhr=ohneUhr;`,{w});
+ const schema=fs.readFileSync(STATIC+'../../../Chatbot/social/schema.py','utf8'),erlaubt=[...schema.match(/VARIABLES = \{([\s\S]*?)\n\}/)[1].matchAll(/"\{(\w+)/g)].map(m=>m[1]),
+  gesperrt=[...schema.match(/RESERVED_COMMANDS = \{([\s\S]*?)\}/)[1].matchAll(/"([^"]+)"/g)].map(m=>m[1]),liste=w.gruppen.flatMap(g=>[...g[1]]),namen=new Set();
+ assert.ok(erlaubt.includes('user')&&gesperrt.includes('pause'));assert.ok(liste.length>=12&&liste.length<=18);
+ for(const v of liste){
+  for(const n of [v.name,...v.aliases]){assert.match(n,/^[a-z0-9äöüß_-]{1,25}$/,n);assert.ok(!gesperrt.includes(n)&&!namen.has(n),'Name vergeben: '+n);namen.add(n);}
+  assert.ok(v.kurz&&v.kurz.length<=24,v.name);assert.ok(v.reply.length<=190,v.name+': zu lang für YouTube');assert.ok(['jarvis','ultron',undefined].includes(v.persona));
+  for(const [,p] of v.reply.matchAll(/\{(\w+)(?::[^}]*)?\}/g))assert.ok(erlaubt.includes(p),v.name+': {'+p+'}');
+  for(const [,l] of v.reply.matchAll(/\{link:([^}]+)\}/g))assert.ok(w.links[l]?.frage,v.name+': Link '+l);
+  assert.deepEqual([...v.reply.matchAll(/\[([^\]]+)\]/g)].map(m=>m[1]),Array.from(v.luecken||[],l=>l.wort),v.name);
+  for(const l of v.luecken||[])assert.ok(l.frage.endsWith('?')&&l.bsp,v.name);
+ }
+ assert.deepEqual(['18 Uhr','18:30 uhr','19'].map(t=>w.uhr(t)),['18','18:30','19']);
+});
+test('Übersicht, Befehle und Startseite haben die Stellen, auf die der Rundgang zeigt',()=>{
+ const social=lese('social.js'),bereiche=lese('bereiche.js');
+ for(const id of ['s-kann','s-start','s-lage','s-liste','s-neu','s-vorlagen','s-eingebaut'])assert.ok(social.includes(`id="${id}"`),id);
+ for(const [datei,text] of [['social.js',social],['bereiche.js',bereiche]])assert.ok(text.includes('data-rundgang="social"'),datei);
+ for(const ziel of ['data-neu-befehl="1"','data-vorlage="alle"'])assert.ok(social.includes(ziel),ziel);
+ assert.equal([...bereiche.matchAll(/punkte:\['[^']+','[^']+','[^']+'\]/g)].length,3,'drei Punkte je Bereich');
+});
+
+/* --- Bewegte Figuren (bereiche.js) --- */
+const figurenTeil=(()=>{const q=lese('bereiche.js'),a=q.indexOf('const FIGUREN_BEWEGT='),b=q.indexOf('/* Ansicht: In',a);assert.ok(a>0&&b>a);return q.slice(a,b);})();
+test('die Liste der bewegten Figuren passt zum Ordner',()=>{
+ const da=fs.readdirSync(STATIC+'figuren/bewegt').filter(f=>f.endsWith('.webp')).map(f=>f.slice(0,-5)).sort(),liste=vm.runInNewContext(figurenTeil.match(/const FIGUREN_BEWEGT=(\[[^\]]*\]);/)[1]);
+ assert.deepEqual([...liste].sort(),da,'FIGUREN_BEWEGT in bereiche.js und der Ordner figuren/bewegt sind verschieden');
+ for(const n of da)assert.ok(fs.existsSync(STATIC+`figuren/${n}.webp`),'Standbild fehlt: '+n);
+});
+test('Figuren bewegen sich nur, wenn sie zu sehen sind und Bewegung erlaubt ist',async()=>{
+ // Kleine Nachbildung vom Browser. Der echte Browser wird extra geprüft.
+ const uhren=[],hoerer={},medien={matches:false,addEventListener(_,f){hoerer.medien=f;}},wurzel={dataset:{}},geholt=[],belegt=new Set();let auge,beobachter,nr=0,fehlt=false;
+ class Bild{constructor(){this.isConnected=true;this.offsetWidth=150;this.classList={contains:k=>k==='figur'};this.quelle='';}set src(v){this.quelle=v;}get src(){return this.quelle;}getAttribute(){return this.quelle;}decode(){return Promise.resolve();}}
+ const document={hidden:false,documentElement:wurzel,addEventListener:(art,f)=>{hoerer[art]=f;}};
+ vm.runInNewContext(figurenTeil,{document,matchMedia:()=>medien,addEventListener:(art,f)=>{hoerer[art]=f;},HTMLImageElement:Bild,Image:Bild,Map,Promise,setTimeout:(f,ms)=>{uhren.push({f,ms});return uhren.length;},clearTimeout:n=>{if(uhren[n-1])uhren[n-1].f=()=>{};},
+  fetch:async u=>{geholt.push(u);return {ok:!fehlt,blob:async()=>({})};},URL:{createObjectURL:()=>{const u='blob:'+(++nr);belegt.add(u);return u;},revokeObjectURL:u=>belegt.delete(u)},
+  IntersectionObserver:class{constructor(f){auge=f;}observe(){}unobserve(){}},MutationObserver:class{constructor(f){beobachter=f;}observe(){}}});
+ const laeuft=async()=>{for(let i=0;i<6;i++){for(const u of uhren.splice(0))u.f();await new Promise(r=>setImmediate(r));}},neu=name=>{const b=new Bild();b.src=`/static/figuren/${name}.webp`;hoerer.load({target:b});return b;},sehen=(b,da=true)=>auge([{target:b,isIntersecting:da}]);
+ const [name]=vm.runInNewContext(figurenTeil.match(/const FIGUREN_BEWEGT=(\[[^\]]*\]);/)[1]),still=`/static/figuren/${name}.webp`,bewegt=b=>b.src.startsWith('blob:');
+ const a=neu(name);await laeuft();assert.equal(a.src,still,'noch nicht zu sehen');assert.equal(geholt.length,0);
+ sehen(a);assert.equal(a.src,still,'erst kommt das Standbild');await laeuft();assert.ok(bewegt(a));assert.deepEqual(geholt,[`/static/figuren/bewegt/${name}.webp`]);
+ sehen(a,false);assert.equal(a.src,still,'weggescrollt');sehen(a);await laeuft();assert.ok(bewegt(a));
+ wurzel.dataset.reducedMotion='true';beobachter();assert.equal(a.src,still,'eigene Einstellung');await laeuft();assert.equal(a.src,still);wurzel.dataset.reducedMotion='false';beobachter();await laeuft();assert.ok(bewegt(a));
+ medien.matches=true;hoerer.medien();assert.equal(a.src,still,'Einstellung vom Gerät');medien.matches=false;hoerer.medien();await laeuft();assert.ok(bewegt(a));
+ document.hidden=true;hoerer.visibilitychange();assert.equal(a.src,still,'Tab im Hintergrund');document.hidden=false;hoerer.visibilitychange();await laeuft();assert.ok(bewegt(a));
+ a.src=still;hoerer.load({target:a});await laeuft();assert.ok(bewegt(a),'eine Seite hat das Standbild neu eingesetzt');assert.equal(belegt.size,1);
+ const klein=neu(name);klein.offsetWidth=60;sehen(klein);await laeuft();assert.equal(klein.src,still,'zu klein');
+ const fremd=neu('jarvis-kopf');sehen(fremd);await laeuft();assert.equal(fremd.src,'/static/figuren/jarvis-kopf.webp');assert.equal(geholt.length,1,'jede Datei nur einmal');
+ const viele=Array.from({length:20},()=>neu(name));viele.forEach(b=>sehen(b));await laeuft();assert.equal(viele.filter(bewegt).length,5,'höchstens sechs auf einmal, eine läuft schon');
+ for(const b of [a,...viele]){b.isConnected=false;sehen(b,false);}await laeuft();assert.equal(belegt.size,0,'alles wieder freigegeben');
 });

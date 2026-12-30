@@ -1,0 +1,95 @@
+/* Was der Besitzer schickt oder einstellt, so wie die Person es sieht. Gehört zu operator-live.js. */
+.op-nur-hoeren{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* Zeile oben: nur schauen, wartet, komm mit. Klebt beim Scrollen fest, am Handy unter der Kopfzeile. */
+.op-band{position:sticky;top:calc(var(--op-oben,0px) + 10px);z-index:24;max-width:1240px;padding:0 34px;margin-top:16px}
+.op-band-innen{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;min-height:46px;padding:4px 14px;border:1px solid var(--gold);border-radius:var(--rund);background:color-mix(in srgb,var(--gold) 15%,var(--surface));color:var(--text);box-shadow:3px 3px 0 color-mix(in srgb,var(--text) 13%,transparent)}
+.op-stueck{display:inline-flex;align-items:center;gap:9px;min-width:0;font-size:15px;font-weight:600;line-height:1.35}.op-stueck[hidden]{display:none}
+.op-stueck>svg{flex:0 0 20px;width:20px;height:20px}
+.op-auge{font-weight:400}
+.op-komm button{min-height:36px;padding:6px 13px;background:var(--surface);border-color:var(--line)}
+button.op-warten{min-height:36px;padding:4px 8px;margin-left:-8px;border:1px solid transparent;background:transparent;box-shadow:none;font-family:inherit;color:inherit;text-align:left;justify-content:flex-start}
+button.op-warten:hover{background:color-mix(in srgb,var(--gold) 16%,transparent)}
+.op-warten>svg:last-child{width:17px;height:17px;flex-basis:17px;transition:transform .18s}.op-warten[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
+.op-stups{animation:op-stups .5s}@keyframes op-stups{25%{transform:translateX(-5px)}60%{transform:translateX(4px)}}
+
+/* Nur jemand schaut zu: ein kleines Schild am oberen Rand. Es braucht keinen Platz, damit nichts verrutscht. */
+.op-band.nur-auge{height:0;margin:0;padding:0;top:var(--op-oben,0px);max-width:none;pointer-events:none}
+.op-band.nur-auge .op-band-innen{width:max-content;max-width:calc(100% - 24px);min-height:0;margin:0 auto;padding:3px 12px 4px 10px;border-width:0 1px 1px;border-color:var(--line);border-radius:0 0 9px 9px;background:var(--surface);box-shadow:2px 2px 0 color-mix(in srgb,var(--text) 12%,transparent)}
+.op-band.nur-auge .op-auge{font-size:13px;gap:7px}.op-band.nur-auge svg{width:17px;height:17px;flex-basis:17px}
+
+/* Was noch wartet */
+.op-liste{margin-top:8px;padding:14px 16px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:var(--heben);max-height:min(60vh,460px);overflow-y:auto;overscroll-behavior:contain}.op-liste[hidden]{display:none}
+.op-liste ul{list-style:none;margin:0 0 12px;padding:0}.op-liste li{display:flex;gap:12px;padding:9px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}.op-liste li>span:last-child{min-width:0;overflow-wrap:anywhere}
+.op-liste strong,.op-liste small{display:block}.op-liste small{color:var(--muted)}.op-liste p{color:var(--text)}
+.op-zeichen svg{display:block;width:22px;height:22px;color:var(--gold)}.op-ja .op-zeichen svg{color:var(--good)}:is(.op-nein,.op-geht_nicht,.op-unklar) .op-zeichen svg{color:var(--bad)}
+
+/* Figur mit Sprechblase unten in der Mitte. Nichts dahinter wird gesperrt. */
+.op-buehne{position:fixed;inset:auto 0 0 252px;z-index:150;display:flex;justify-content:center;padding:0 20px calc(22px + env(safe-area-inset-bottom));pointer-events:none}.op-buehne:empty{display:none}
+.op-buehne.oben{inset:0 0 auto 252px;padding:calc(18px + env(safe-area-inset-top)) 20px 0}body.is-start .op-buehne{left:0}
+/* Startet jemand den Rundgang, obwohl unten noch eine Nachricht steht, rückt sie nach oben. Unten spricht dann schon Jarvis. */
+body:has(#rundgang)>.op-buehne:not(.oben){inset:0 0 auto 252px!important;padding:calc(18px + env(safe-area-inset-top)) 20px 0}body:has(#rundgang)>.op-buehne:not(.oben) .op-blase{align-items:start}body:has(#rundgang)>.op-buehne:not(.oben) .op-blase::after{bottom:auto;top:52px}
+.op-blase{display:grid;grid-template-columns:132px minmax(0,1fr);align-items:end;width:min(600px,100%);pointer-events:auto;animation:op-hoch .32s cubic-bezier(.2,.9,.3,1.15)}
+.op-buehne.oben .op-blase{align-items:start;animation:none}
+@keyframes op-hoch{from{opacity:0;transform:translateY(26px)}}
+.op-figur .figur{width:148px;max-width:none;margin:0 0 -4px -6px;filter:drop-shadow(0 6px 8px #0003)}
+.op-sprech{position:relative;min-width:0;padding:16px 18px 18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--text);box-shadow:5px 5px 0 color-mix(in srgb,var(--text) 20%,transparent),0 10px 34px #0003;max-height:calc(100dvh - 60px);overflow-y:auto}
+/* Der Zipfel liegt außerhalb, deshalb gehört er zur Blase und nicht zum rollenden Text. */
+.op-blase{position:relative}.op-blase::after{content:"";position:absolute;left:125px;bottom:46px;width:15px;height:15px;border:solid var(--line);border-width:0 0 1px 1px;border-bottom-left-radius:3px;background:var(--surface);transform:rotate(45deg)}.op-buehne.oben .op-blase::after{bottom:auto;top:52px}
+.op-blase .op-wer{margin:0 0 3px;font-size:14px;color:var(--muted)}.op-blase .op-wer strong{font-weight:600}
+.op-blase .op-text{margin:0;font-size:18px;line-height:1.45;color:var(--text);white-space:pre-line;overflow-wrap:anywhere}
+.op-klein{margin:6px 0 0!important;font-size:15px;line-height:1.45;color:var(--muted)}.op-klein:empty{display:none}
+.op-knoepfe{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}.op-knoepfe .primary{min-width:130px}
+.op-ton svg{width:19px;height:19px;flex:0 0 19px}.op-ton.liest{border-color:var(--good);background:color-mix(in srgb,var(--good) 16%,transparent)}
+dialog>.op-buehne{left:0!important}
+
+/* Rahmen um eine Stelle */
+.op-ring{position:fixed;left:0;top:0;z-index:149;pointer-events:none;border:3px solid var(--jarvis);border-radius:14px;box-shadow:0 0 0 3px color-mix(in srgb,var(--surface) 80%,transparent)}
+.op-ring::after{content:"";position:absolute;inset:-3px;border:3px solid var(--jarvis);border-radius:14px;animation:op-ring 1.5s ease-out infinite}
+@keyframes op-ring{from{opacity:.8;transform:none}to{opacity:0;transform:scale(1.06,1.18)}}
+
+/* Pause: ein ruhiger Bildschirm mit Ultron. */
+html.op-ruht{overflow:hidden;background:#8ea6ef}
+dialog.op-pause{position:fixed;inset:0;width:100vw!important;height:100dvh;max-width:none!important;max-height:none!important;margin:0;padding:24px!important;border:0;border-radius:0;background:#8ea6ef;color:#16202f;overflow:auto;overscroll-behavior:contain}
+dialog.op-pause[open]{display:grid;place-items:center}dialog.op-pause::backdrop{background:#8ea6ef}
+.op-pause-karte{display:flex;flex-direction:column;align-items:center;width:min(470px,100%);margin-top:120px;padding:0 28px 26px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--text);text-align:center;box-shadow:8px 8px 0 #16202f33}
+.op-pause-figur{width:220px;margin:-138px 0 4px}.op-pause[data-art=frei] .op-pause-figur{animation:op-hoch .4s cubic-bezier(.2,.9,.3,1.15)}
+.op-pause h2{font:400 32px/1.15 var(--display);margin:0 0 6px;text-wrap:balance}.op-pause h2:focus{outline:0;box-shadow:none}
+.op-pause p{margin:0;font-size:17px;line-height:1.45;color:var(--text);overflow-wrap:anywhere;max-width:100%}.op-pause p:empty{display:none}
+.op-pause .op-pause-zeit{font:400 64px/1.1 var(--display);font-variant-numeric:tabular-nums lining-nums;letter-spacing:-1px;margin:2px 0 8px}
+.op-pause .op-pause-grund{padding:10px 16px;margin-top:10px;border-radius:var(--rund);background:var(--chrome)}
+.op-pause .op-pause-klein{margin-top:12px;font-size:15px;color:var(--muted)}
+.op-pause .op-knoepfe{justify-content:center;margin-top:20px}
+/* Kommt während der Pause eine Nachricht, macht die Karte unten Platz. */
+dialog.op-pause:has(>.op-buehne .op-blase){place-items:start center}dialog.op-pause:has(>.op-buehne .op-blase)::after{content:"";height:190px}
+/* Ein Hinweis, der noch offen war, hat hier nichts zu suchen. */
+.op-pause #toast{z-index:2}
+
+/* Gesperrte Dinge */
+.op-schloss{display:inline-flex;vertical-align:-3px;margin-left:7px;color:var(--gold)}.op-schloss svg{width:17px!important;height:17px!important;flex:0 0 17px!important}
+#content .op-schloss-satz{display:flex;align-items:flex-start;gap:10px;margin:0 0 14px;padding:10px 13px;border-radius:var(--rund);background:color-mix(in srgb,var(--gold) 15%,var(--surface));color:var(--text)}.op-schloss-satz svg{width:20px;height:20px;flex:0 0 20px;margin-top:1px}#content .s-filter-kopf+.op-schloss-satz{margin-top:12px}
+[data-op-aus]{cursor:not-allowed}:is(input:not([type=radio],[type=checkbox]),select,textarea)[data-op-aus]{opacity:.65}[data-op-aus].is-busy::after{display:none!important}
+#op-ehrlich{margin:-2px 0 14px}
+
+@media(max-width:1080px){.op-band{padding:0 24px}}
+@media(max-width:800px),(max-height:520px) and (pointer:coarse){
+ .op-band{padding:0 12px;top:calc(var(--op-oben,0px) + 24px);margin-top:24px}.op-band-innen{padding:3px 12px;gap:0 14px}.op-stueck{min-height:34px}.op-komm{width:100%}.op-komm span{flex:1}.op-komm button,button.op-warten{min-height:44px}
+ /* Am Handy steht die Überschrift links und „So geht's“ rechts. Das Schild hängt schmal dazwischen am Rand. */
+ .op-band.nur-auge{top:var(--op-oben,0px);margin:0}.op-band.nur-auge .op-band-innen{padding:0;border:0;background:none;box-shadow:none}.op-band .op-auge{min-height:0;padding:0 9px 1px 7px;border:1px solid var(--line);border-top:0;border-radius:0 0 9px 9px;background:var(--surface);font-size:12px;line-height:18px;gap:5px;white-space:nowrap}.op-band .op-auge svg{width:15px;height:15px;flex-basis:15px}
+ .op-band:not(.nur-auge) .op-auge{position:absolute;top:-24px;left:50%;transform:translateX(-50%)}
+ .op-buehne{left:0;padding:0 10px calc(80px + env(safe-area-inset-bottom))}.op-buehne.oben{inset:0 0 auto;padding:calc(var(--op-kopf,8px) + env(safe-area-inset-top)) 10px 0}body.is-start .op-buehne{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+ .op-blase{grid-template-columns:82px minmax(0,1fr)}.op-figur .figur{width:98px;margin-left:-8px}.op-blase::after{left:75px;bottom:32px}.op-buehne.oben .op-blase::after{top:36px}
+ body:has(#rundgang)>.op-buehne:not(.oben){inset:0 0 auto!important;padding:calc(var(--op-kopf,8px) + env(safe-area-inset-top)) 10px 0}body:has(#rundgang)>.op-buehne:not(.oben) .op-blase::after{top:36px}
+ .op-sprech{padding:13px 15px 15px}.op-blase .op-text{font-size:17px}.op-knoepfe .primary{flex:1 1 auto;min-width:0}
+ /* Zwei Antworten und Vorlesen passen nur mit Bild statt Wort in eine Reihe. */
+ .op-blase .op-knoepfe:has(>:nth-child(3))>*{padding-inline:11px}.op-blase .op-knoepfe:has(>:nth-child(3)) .primary{flex-basis:100%}.op-blase .op-knoepfe:has(>:nth-child(3)) .op-ton span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.op-blase .op-knoepfe:has(>:nth-child(3)) .quiet:not(.op-ton){flex:1}
+ dialog.op-pause{padding:16px!important}.op-pause-karte{padding:0 20px 22px}.op-pause-figur{width:190px;margin-top:-120px}.op-pause h2{font-size:28px}
+}
+/* Handy quer: Figur links, Text rechts, damit alles auf einmal zu sehen ist. */
+@media(max-height:520px){
+ .op-band:not(.nur-auge){position:relative;top:0}
+ .op-pause-karte{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:22px;width:min(680px,100%);margin-top:0;padding:16px 22px;text-align:left;justify-items:start}
+ .op-pause-figur{grid-row:1/span 8;width:clamp(120px,42vh,190px);margin:0;align-self:center}.op-pause-karte>:not(.op-pause-figur){grid-column:2}.op-pause h2{font-size:26px}.op-pause .op-pause-zeit{font-size:46px;margin:0 0 4px}.op-pause .op-knoepfe{margin-top:12px;justify-content:flex-start}
+ .op-buehne{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+}
+@media(prefers-reduced-motion:reduce){.op-ring::after{display:none}}html[data-reduced-motion=true] .op-ring::after{display:none}

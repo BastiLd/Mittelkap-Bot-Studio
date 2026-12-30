@@ -8,7 +8,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .dashboard_auth import DashboardAuth, AuthorizationError, authorize_action
+from .dashboard_auth import DashboardAuth, AuthorizationError, authorize_action, small_permissions
 
 OWNER_ID = 965593518745731152
 # Settings wait until the bot is back. Everything else (moderation, sending, XP) must happen now or not at all.
@@ -40,7 +40,15 @@ class ControlBus:
     def __init__(self, path=None):
         self.db = sqlite3.connect(str(path or control_path()), timeout=10)
         self.db.row_factory = sqlite3.Row
-        self.db.execute("PRAGMA journal_mode=WAL")
+        # The very first start: several programs create the file at once, and this switch does not wait by itself.
+        for left in range(50, -1, -1):
+            try:
+                self.db.execute("PRAGMA journal_mode=WAL")
+                break
+            except sqlite3.OperationalError:
+                if not left:
+                    raise
+                time.sleep(.1)
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS dashboard_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS dashboard_sessions (id TEXT PRIMARY KEY, csrf TEXT NOT NULL, expires REAL NOT NULL);
@@ -75,7 +83,7 @@ class ControlBus:
     def waiting_settings(self, bot):
         """(guild, patch) of every saved change the bot still has to take over, oldest first."""
         result = []
-        for row in self.db.execute("SELECT guild,kind,payload,actor_id,actor_version FROM dashboard_actions WHERE bot=? AND kind='settings' AND status='pending' AND created>=? ORDER BY rowid",
+        for row in self.db.execute("SELECT bot,guild,kind,payload,actor_id,actor_version FROM dashboard_actions WHERE bot=? AND kind='settings' AND status='pending' AND created>=? ORDER BY rowid",
                                    (bot, time.time()-SETTINGS_EXPIRE)).fetchall():
             action = {**dict(row), "payload": json.loads(row["payload"])}
             try:
@@ -93,7 +101,7 @@ class ControlBus:
         if actor_id:
             if not actor or not actor["enabled"] or actor["auth_version"] != actor_version:
                 raise AuthorizationError("Das Webkonto wurde geändert. Bitte erneut anmelden.")
-            authorize_action(actor, kind, payload)
+            authorize_action(actor, kind, payload, bot)
         identity = uuid.uuid4().hex
         now = time.time()
         with self.db:
@@ -106,11 +114,23 @@ class ControlBus:
             self.auth.audit(actor, "action_enqueued", row["id"], {"bot": bot, "guild": str(guild), "kind": kind})
         return row["id"]
 
+    def lent_rights(self, identity):
+        """Rights the owner gave for a limited time, see operator_api.py of the website. They count until the very end, also for an order that waited."""
+        try:
+            rows = self.db.execute("SELECT recht FROM operator_zeitrechte WHERE person=? AND bis>?", (identity, time.time())).fetchall()
+        except sqlite3.OperationalError as exc:
+            if "no such table" not in str(exc):
+                raise
+            return []  # The website makes this table when it starts.
+        return small_permissions([row[0] for row in rows])[0]
+
     def authorize_queued(self, action):
         actor = self.auth.get(action.get("actor_id"))
         if not actor or not actor["enabled"] or actor["auth_version"] != action.get("actor_version"):
             raise AuthorizationError("Auftrag verworfen: Das Webkonto oder seine Rechte wurden seit der Beauftragung geändert.")
-        authorize_action(actor, action["kind"], action["payload"])
+        if not actor["is_owner"]:
+            actor["permissions"] = sorted({*actor["permissions"], *self.lent_rights(actor["id"])})
+        authorize_action(actor, action["kind"], action["payload"], action.get("bot"))
         return actor
 
     def claim(self, bot):

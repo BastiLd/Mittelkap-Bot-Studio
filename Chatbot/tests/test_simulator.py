@@ -1,9 +1,15 @@
+import asyncio
 import random
+import sys
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from social import schema
-from social.simulator import ProbeChat
+from social.simulator import NO_UNPAUSE, ProbeChat
 from social.store import SocialStore
+from social.youtube import YouTubeConnector
 
 
 class ProbeTests(unittest.TestCase):
@@ -40,6 +46,32 @@ class ProbeTests(unittest.TestCase):
         self.assertIn("kann gerade nicht schreiben", self.lines(self.chat.send("hallo", "Max", "alle", "twitch"))[0])
         self.assertEqual(self.lines(self.chat.wait(300))[0], "Jarvis: @Max, deine Pause ist vorbei. Schön, dass du wieder da bist!")
         self.assertEqual(self.chat.send("hallo", "Max", "alle", "twitch")["messages"][0]["kind"], "chat")
+
+    def test_a_pause_on_youtube_cannot_end_early(self):
+        """YouTube itself refuses it, so the test chat does, too: same sentence, and the pause goes on."""
+        self.assertEqual(asyncio.run(YouTubeConnector._unpause(None, None)), (False, NO_UNPAUSE))
+        self.chat.send("ultron gib max 5 minuten pause", "Chef", "besitzer", "youtube")
+        result = self.chat.send("jarvis heb die pause von max auf", "Chef", "besitzer", "youtube")
+        self.assertEqual(self.lines(result)[1:], [f"Automatik: {NO_UNPAUSE}"])
+        self.assertEqual([(p["name"], p["platform"]) for p in result["pauses"]], [("Max", "youtube")])
+        self.assertIn("kann gerade nicht schreiben", self.lines(self.chat.send("hallo", "Max", "alle", "youtube"))[0])
+        self.assertIn("Jarvis: @Max, deine Pause ist vorbei. Schön, dass du wieder da bist!", self.lines(self.chat.wait(300)))
+        self.assertEqual(self.chat.send("hallo", "Max", "alle", "youtube")["messages"][0]["kind"], "chat")
+        # Nothing to lift: the answer is the same, because YouTube never does it.
+        self.assertEqual(self.lines(self.chat.send("jarvis heb die pause von lisa auf", "Chef", "besitzer", "youtube"))[1:], [f"Automatik: {NO_UNPAUSE}"])
+
+    def test_a_pause_on_twitch_can_end_early(self):
+        self.chat.send("ultron gib max 5 minuten pause", "Chef", "besitzer", "twitch")
+        result = self.chat.send("jarvis heb die pause von max auf", "Chef", "besitzer", "twitch")
+        self.assertEqual((self.lines(result)[1], result["pauses"]), ("Automatik: Pause von Max aufgehoben", []))
+        self.assertEqual(self.chat.send("hallo", "Max", "alle", "twitch")["messages"][0]["kind"], "chat")
+
+    def test_advertising_is_a_shoutout(self):
+        self.assertEqual(self.lines(self.chat.send("jarvis mach mal werbung für lena", "Chef", "besitzer", "twitch"))[1:],
+                         ["Jarvis: Schaut mal bei lena vorbei: https://twitch.tv/lena", "Automatik: Twitch zeigt einen Hinweis auf lena"])
+        self.assertEqual(self.lines(self.chat.send("jarvis empfiehl max", "Chef", "besitzer", "youtube"))[1:], ["Jarvis: Schaut mal bei Max vorbei: https://www.youtube.com/@Max"])
+        self.assertIn("Jarvis: Für wen?", self.lines(self.chat.send("jarvis mach mal werbung", "Chef", "besitzer", "twitch"))[1])
+        self.assertFalse([line for line in self.lines(self.chat.send("jarvis mach werbung für lena", "Max", "alle", "twitch")) if "Schaut mal" in line])
 
     def test_ban_and_unban(self):
         self.chat.send("ultron bann lisa", "Chef", "besitzer", "twitch")

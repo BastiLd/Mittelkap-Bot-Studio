@@ -138,6 +138,12 @@ class Worker:
             self.engine.reload()
             self.known = now
 
+    def _obey(self, work, *values):
+        """Ask the rules, always with the newest switches: whoever was just switched off must not say one more word."""
+        if self.store.revision() != self.engine.revision:
+            self._look_for_changes()
+        return work(*values)
+
     def _tick(self):
         self._look_for_changes()
         if self._streams() != self.shown:  # Otherwise the website says "Nicht live" for seconds after every start.
@@ -147,13 +153,13 @@ class Worker:
 
     # --- from the platforms ------------------------------------------------------------------
     def _listener(self, connector):
-        return lambda message: self.dispatch(self._safely("einer Nachricht", self.engine.handle, message, connector.stream))
+        return lambda message: self.dispatch(self._safely("einer Nachricht", self._obey, self.engine.handle, message, connector.stream))
 
     def _pause_seen(self, platform, user_id, name, seconds, reason="", actor=""):
-        self.dispatch(self._safely("einer Pause", self.engine.pause_seen, platform, user_id, name, seconds, reason, actor))
+        self.dispatch(self._safely("einer Pause", self._obey, self.engine.pause_seen, platform, user_id, name, seconds, reason, actor))
 
     def _unpause_seen(self, platform, user_id, name=""):
-        self.dispatch(self._safely("einer Pause", self.engine.unpause_seen, platform, user_id, name))
+        self.dispatch(self._safely("einer Pause", self._obey, self.engine.unpause_seen, platform, user_id, name))
 
     # --- actions --------------------------------------------------------------------------------
     def dispatch(self, actions):
@@ -223,9 +229,15 @@ class Worker:
         notice = [] if done else self._safely("einer Aktion", self.engine.failed, action, reason) or []
         return done, reason, notice
 
-    @staticmethod
-    async def _ask(connector, action):
-        done = bool(await connector.perform(action))
+    async def _ask(self, connector, action):
+        wanted = action
+        try:  # It may have waited behind others while somebody switched a bot off.
+            wanted = self._obey(self.engine.still, action)
+        except Exception as exc:  # A busy database is no reason to swallow a message.
+            self._report("einer Aktion", exc)
+        if not wanted:
+            return False, f"{schema.PERSONAS[action.persona]} ist dort inzwischen ausgeschaltet."
+        done = bool(await connector.perform(wanted))
         # Nothing else can run between the answer and this line, so the reason belongs to this action.
         return done, "" if done else str(getattr(connector, "last_error", "") or "")
 
@@ -249,7 +261,10 @@ class Worker:
         self.store.finish_job(job["id"], text, ok=ok)
 
     async def _website_order(self, kind, payload, actor):
-        results = await self.carry_out(self.engine.web_action(kind, payload, actor))
+        actions = self._obey(self.engine.web_action, kind, payload, actor)
+        for action in actions:
+            action.website = True
+        results = await self.carry_out(actions)
         said = [entry for entry in results if entry[0].kind == "say"]
         orders = [entry for entry in results if entry[0].kind != "say"] or (said if kind == "say" else [])
         refused = [entry for entry in orders if not entry[1]]
@@ -260,7 +275,7 @@ class Worker:
         if silent:
             places = " und ".join(dict.fromkeys(schema.PLATFORMS[action.platform] for action, _, _ in silent))
             text += f" Auf {places} konnte ich es aber nicht schreiben. {silent[0][2]}".rstrip()
-        return True, text
+        return True, f"{text} {self.engine.left_out(kind, payload)}".rstrip()
 
     def _done_text(self, kind, payload):
         if kind in ("gewinnspiel_ende", "gewinnspiel_neu"):

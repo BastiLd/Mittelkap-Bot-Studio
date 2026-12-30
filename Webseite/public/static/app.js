@@ -13,9 +13,13 @@ async function api(path, options={}) {
  finally{clearTimeout(uhr);}
  let value={};
  if(raw){try{value=JSON.parse(raw);}catch(e){value={error:null};}}
+ // Kein Fehler, sondern ein Zustand: Pause, nur schauen oder gesperrt (423) und „erst fragen“ (202). operator-live.js sagt es der Person.
+ if(res.status===423||(res.status===202&&value.wartet===true)){
+  const e=Error(value.error||(res.status===202?'Das wartet jetzt auf die Zustimmung.':'Das geht gerade nicht.'));e.status=res.status;e.wartet=res.status===202;window.operatorLive?.sonderAntwort(e,value,path,init.method||'GET');throw e;
+ }
  if(!res.ok){
   // Eine alte Antwort, die erst nach dem neuen Anmelden eintrifft, darf niemanden wieder hinauswerfen.
-  if(res.status===401&&path!=='/api/login'&&schluessel===csrf)anmeldungAbgelaufen();
+  if(res.status===401&&path!=='/api/login'&&schluessel===csrf)anmeldungAbgelaufen(value);
   // In einem anderen Tab neu angemeldet: den neuen Schlüssel holen und dasselbe noch einmal senden.
   if(res.status===403&&init.method&&currentUser&&!zweiterVersuch&&/Anmeldung gilt nicht mehr/.test(value.error||'')){
    const auth=await api('/api/auth');if(auth.authenticated&&auth.user?.id===currentUser.id){csrf=auth.csrf;return api(path,{...init,zweiterVersuch:true});}
@@ -29,7 +33,7 @@ async function api(path, options={}) {
 }
 function requestKey(){if(window.crypto?.randomUUID)return crypto.randomUUID();const bytes=new Uint8Array(16);(window.crypto||{getRandomValues:a=>a.map(()=>Math.random()*256|0)}).getRandomValues(bytes);return [...bytes].map(b=>b.toString(16).padStart(2,'0')).join('');}
 const post=(path,value)=>api(path,{method:'POST',body:JSON.stringify(value)});
-function toast(text,error=false){clearTimeout(toastTimer);const el=$('#toast');el.setAttribute('role',error?'alert':'status');el.classList.toggle('error',error);el.hidden=false;el.textContent=text;
+function toast(text,error=false){if(window.operatorLive?.schonGesagt(text,error))return;clearTimeout(toastTimer);const el=$('#toast');el.setAttribute('role',error?'alert':'status');el.classList.toggle('error',error);el.hidden=false;el.textContent=text;
  // Offene Fenster liegen über allem. Der Hinweis zieht dann mit hinein, sonst sieht ihn niemand.
  const oben=$$('dialog[open]').pop()||document.body;if(el.parentElement!==oben)oben.append(el);
  toastTimer=setTimeout(()=>el.hidden=true,error?14000:6000);}
@@ -81,7 +85,10 @@ function bindForm(selector,fn){
   e.preventDefault();if(form.dataset.laeuft)return; // Ein Doppelklick darf nichts zweimal abschicken.
   form.dataset.laeuft='1';
   try{await fn(form,e.submitter);delete form.dataset.laeuft;form.formularGespeichert?.();}
-  catch(err){delete form.dataset.laeuft;toast(err.message,true);form.formularGeaendert?.();}
+  catch(err){
+   delete form.dataset.laeuft;if(err.wartet){form.formularGespeichert?.();const s=$('.speichern-status',form);if(s)s.textContent='Wartet auf Zustimmung';return;}
+   toast(err.message,true);form.formularGeaendert?.();
+  }
  };
 }
 /* gefahr: Dann ist „Abbrechen“ der auffällige Knopf. Wer schnell tippt, soll nichts verlieren. */
@@ -100,14 +107,25 @@ function ask(title,text,label='Bestätigen',cancel='Abbrechen',gefahr=false){
 async function darfWeg(){return !ungespeichert()||ask('Noch nicht gespeichert','Du hast auf dieser Seite etwas geändert. Wenn du jetzt gehst, ist die Änderung weg.','Trotzdem gehen','Hier bleiben',true);}
 
 /* Läuft die Anmeldung mitten in der Arbeit ab, bleibt die Seite dahinter stehen. Nach dem Anmelden geht es dort weiter. */
-let unterbrochen=null;
+let unterbrochen=null,rausgeworfen=false;
 function angefangen(){return ungespeichert()||$$('input,textarea',$('#content')).some(e=>!['checkbox','radio','hidden','search'].includes(e.type)&&e.value!==e.defaultValue);}
-function anmeldungAbgelaufen(){if(currentUser)unterbrochen=currentUser.id;showLogin(true);}
+/* „antwort“ kommt vom Server und sagt, ob der Besitzer die Person abgemeldet hat. Kennt der Aufrufer sie nicht, fragt die Seite selbst nach. */
+function anmeldungAbgelaufen(antwort){
+ const neu=$('#login').hidden;if(currentUser)unterbrochen=currentUser.id;if(antwort)rausgeworfen=!!antwort.signed_out;showLogin(true);
+ if(antwort||!neu)return;
+ // Bis der Grund da ist, bleibt der Satz leer. Sonst steht kurz etwas Falsches da.
+ const satz=$('#login-description'),zeigen=()=>{satz.style.visibility='';};satz.style.visibility='hidden';setTimeout(zeigen,1500);
+ fetch('/api/auth',{credentials:'same-origin'}).then(r=>r.json()).then(a=>{if(a.signed_out&&!$('#login').hidden){rausgeworfen=true;anmeldeSatz(true);}}).catch(()=>{/* Dann bleibt es beim üblichen Satz. */}).finally(zeigen);
+}
+function anmeldeSatz(hasPassword){
+ $('#login-title').textContent=!hasPassword?'Erste Einrichtung':unterbrochen||rausgeworfen?'Bitte noch einmal anmelden':'Willkommen zurück';
+ const grund=rausgeworfen?'Du wurdest abgemeldet. Melde dich einfach wieder an.':unterbrochen?'Deine Anmeldung ist abgelaufen.':'';
+ $('#login-description').textContent=!hasPassword?'Lege ein Passwort für das Hauptkonto „basti“ fest. Weitere Zugänge kannst du später anlegen.':grund?grund+(unterbrochen&&angefangen()?' Was du gerade geschrieben hast, ist noch da.':''):'Melde dich mit deinem Namen und deinem Passwort an.';
+}
 function showLogin(hasPassword){
  const neu=$('#login').hidden;configured=hasPassword;$$('dialog[open]').forEach(d=>d.close());document.body.classList.remove('is-start');document.documentElement.classList.add('anmeldung');
  $('#warten').hidden=true;$('#app').hidden=true;$('#login').hidden=false;
- $('#login-title').textContent=!hasPassword?'Erste Einrichtung':unterbrochen?'Bitte noch einmal anmelden':'Willkommen zurück';
- $('#login-description').textContent=!hasPassword?'Lege ein Passwort für das Hauptkonto „basti“ fest. Weitere Zugänge kannst du später anlegen.':unterbrochen?`Deine Anmeldung ist abgelaufen.${angefangen()?' Was du gerade geschrieben hast, ist noch da.':''}`:'Melde dich mit deinem Namen und deinem Passwort an.';
+ anmeldeSatz(hasPassword);
  $('#username').readOnly=!hasPassword;$('#username-help').textContent=hasPassword?'Den Namen hast du von Basti bekommen.':'Dieses erste Konto darf alles.';
  if(!hasPassword)$('#username').value='basti';else if(unterbrochen)$('#username').value=currentUser.username;else if(!$('#username').value)try{$('#username').value=localStorage.getItem('letzter-name')||'';}catch(e){/* Privater Modus */}
  $('#password').minLength=hasPassword?0:12;
@@ -118,7 +136,7 @@ function showLogin(hasPassword){
 }
 function appZeigen(){$('#warten').hidden=true;$('#login').hidden=true;document.documentElement.classList.remove('anmeldung');$('#app').hidden=false;}
 async function signedIn(auth){
- csrf=auth.csrf||csrf;const weiter=unterbrochen&&unterbrochen===auth.user.id;currentUser=auth.user;permissionCatalog=auth.permission_catalog||[];applyPreferences();
+ csrf=auth.csrf||csrf;const weiter=unterbrochen&&unterbrochen===auth.user.id;rausgeworfen=false;currentUser=auth.user;permissionCatalog=auth.permission_catalog||[];applyPreferences();
  if(weiter&&angefangen()){
   unterbrochen=null;history.replaceState(null,'','#'+page);appZeigen();seitenRahmen(page);refresh(false).catch(()=>{});toast('Du bist wieder angemeldet. Drück jetzt noch einmal auf den Knopf.');return;
  }
@@ -139,7 +157,7 @@ $('#login-form').onsubmit=async e=>{
  }catch(err){$('#login-error').textContent=err.message;}finally{knopf.textContent=beschriftung;buttonBusy(knopf,false);}
 };
 $('#password-show').onclick=e=>{const show=$('#password').type==='password';$('#password').type=show?'text':'password';e.currentTarget.textContent=show?'Verbergen':'Anzeigen';e.currentTarget.setAttribute('aria-pressed',String(show));};
-async function logout(){if(!await darfWeg())return;try{await post('/api/logout',{});}catch(e){/* Die Sitzung ist dann ohnehin vorbei. */}csrf='';currentUser=null;unterbrochen=null;data={bots:[]};guildId='';$('#content').innerHTML='';showLogin(true);}
+async function logout(){if(!await darfWeg())return;try{await post('/api/logout',{});}catch(e){/* Die Sitzung ist dann ohnehin vorbei. */}csrf='';currentUser=null;unterbrochen=null;rausgeworfen=false;data={bots:[]};guildId='';$('#content').innerHTML='';showLogin(true);}
 $('#logout').onclick=logout;
 $('#refresh').onclick=async()=>{if(await darfWeg())refresh().then(()=>toast('Alles ist auf dem neuesten Stand.')).catch(e=>toast(e.message,true));};
 $('#guild-select').onchange=async e=>{const next=e.target.value;if(!await darfWeg()){e.target.value=guildId;return;}guildId=next;render();};
@@ -170,10 +188,11 @@ window.addEventListener('DOMContentLoaded',async()=>{
  try{
   const auth=await api('/api/auth');configured=auth.configured;
   $('#setup-key-label').hidden=auth.configured||!auth.setup_key_required;$('#setup-key').required=!auth.configured&&auth.setup_key_required;
-  if(!auth.authenticated){applyPreferences();showLogin(auth.configured);}else await signedIn(auth);
+  if(!auth.authenticated){rausgeworfen=!!auth.signed_out;applyPreferences();showLogin(auth.configured);}else await signedIn(auth);
  }catch(e){bootFailed(e);}
 });
 function bootFailed(e){
+ if(e.status===423&&window.operatorLive){$('#warten').hidden=true;return;} // Pause gleich beim Öffnen: operator-live.js zeigt sie an.
  let box=$('#boot-error');if(!box){box=document.createElement('section');box.id='boot-error';box.className='boot-error';box.setAttribute('role','alert');document.body.append(box);}
  $('#warten').hidden=true;
  box.innerHTML=`<div class="boot-error-card">${typeof figur==='function'?figur('jarvis','denken'):''}<h1>Gerade nicht erreichbar</h1><p>${esc(e.message)}</p><button class="primary" type="button" id="boot-retry">Noch einmal versuchen</button><p class="small">Du kannst die Seite offen lassen. Sie geht von selbst weiter.</p></div>`;

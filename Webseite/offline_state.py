@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from botapp.config import Config, merge
-from botapp.settings_schema import CHANNEL_LABELS, COMMAND_DEFAULTS, PERSONA_FEATURES, SCHEMA, apply_settings
+from botapp.settings_schema import CHANNEL_LABELS, COMMAND_DEFAULTS, PERSONA_FEATURES, SCHEMA, apply_settings, command_options
 
 ROOT = Path(__file__).resolve().parent.parent
 BOTS = {"jarvis": "Jarvis", "ultron": "Ultron"}
@@ -79,6 +79,14 @@ def resolved_sources(settings):
         if isinstance(source, dict) and isinstance(source.get("platform"), str) and isinstance(source.get("account"), str):
             account = normalize_source_account(source["platform"], source["account"])
             source["account"] = "UC" + "0" * 22 if account.startswith("@") else account
+    return settings
+
+
+def effective_settings(bot, guild):
+    """What is in force right now, with every command spelled out: only differences are saved, but forms send the whole card."""
+    settings = {**base_settings(bot), **guild.get("settings", {})}
+    if isinstance(settings.get("command_settings", {}), dict):
+        settings["command_settings"] = {key: command_options({"command_settings": settings.get("command_settings", {})}, key) for key in COMMAND_DEFAULTS}
     return settings
 
 

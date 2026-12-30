@@ -67,19 +67,19 @@ function configuration(){
  // Nach dem Speichern stimmt auch der kurze Stand in der Themenliste wieder.
  const sichern=async(patch,knopf)=>{const r=await action('settings',{patch},knopf);if(knopf&&!knopf.isConnected)return r;for(const t of teile){const el=$(`#abschnitt-${t.id} small`);if(el)el.textContent=t.kurz();}return r;};
 
- const gruppen=AUFGABEN[bot],schluessel=gruppen.flatMap(([,liste])=>liste.map(([k])=>k)),an=k=>(settings().features||[]).includes(k);
- teil({id:'aufgaben',titel:`Was ${wer} macht`,icon:'<path d="M4 7h9M4 17h5M17 4v6M13 14v6"/><circle cx="17" cy="7" r="3"/><circle cx="13" cy="17" r="3"/>',kurz:()=>`${schluessel.filter(an).length} von ${schluessel.length} sind an`,
-  inhalt:`<h2>Was ${wer} macht</h2><p>Schalte an, was du brauchst. Den Rest lässt du aus.</p><form id="aufgaben-form">${gruppen.map(([name,liste])=>`<fieldset class="schalter-gruppe"><legend>${esc(name)}</legend>${liste.map(([k,label,satz])=>schalter({name:k,label,an:(c.features||[]).includes(k),hinweis:satz})+(k==='message_logs'?`<div class="unter-schalter">${schalter({name:'log_message_content',label:'Auch den Text der Nachricht aufheben',an:!!c.log_message_content,hinweis:'Dann siehst du, was vorher da stand.',hilfe:'log_message_content'})}</div>`:'')).join('')}</fieldset>`).join('')}${speichern()}</form><div id="aufgaben-danach" class="hinweis-zeile" hidden><p>Damit Discord die Befehle dazu zeigt oder versteckt, musst du sie dort noch aktualisieren.</p><button type="button" class="quiet" id="aufgaben-uebertragen">In Discord aktualisieren</button></div>`,
+ const gruppen=AUFGABEN[bot],schluessel=gruppen.flatMap(([,liste])=>liste.map(([k])=>k)),an=k=>(settings().features||[]).includes(k),/* Ohne das Recht dazu schickt der Server die Aufgaben nicht mit. */aufgabenDa=()=>Array.isArray(guild()?.settings?.features),textSchalter=()=>schalter({name:'log_message_content',label:'Auch den Text der Nachricht aufheben',an:!!c.log_message_content,hinweis:'Dann siehst du, was vorher da stand.',hilfe:'log_message_content'});
+ teil({id:'aufgaben',titel:`Was ${wer} macht`,icon:'<path d="M4 7h9M4 17h5M17 4v6M13 14v6"/><circle cx="17" cy="7" r="3"/><circle cx="13" cy="17" r="3"/>',kurz:()=>aufgabenDa()?`${schluessel.filter(an).length} von ${schluessel.length} sind an`:'Was im Protokoll steht',
+  inhalt:`<h2>Was ${wer} macht</h2><p>Schalte an, was du brauchst. Den Rest lässt du aus.</p><form id="aufgaben-form">${!aufgabenDa()?textSchalter():gruppen.map(([name,liste])=>`<fieldset class="schalter-gruppe"><legend>${esc(name)}</legend>${liste.map(([k,label,satz])=>schalter({name:k,label,an:(c.features||[]).includes(k),hinweis:satz})+(k==='message_logs'?`<div class="unter-schalter">${textSchalter()}</div>`:'')).join('')}</fieldset>`).join('')}${speichern()}</form><div id="aufgaben-danach" class="hinweis-zeile" hidden><p>Damit Discord die Befehle dazu zeigt oder versteckt, musst du sie dort noch aktualisieren.</p><button type="button" class="quiet" id="aufgaben-uebertragen">In Discord aktualisieren</button></div>`,
   binden(){
-   if(!can('edit.general'))formSperren($('#aufgaben-form'));
+   teileSperren($('#aufgaben-form'),[[schluessel.map(k=>`[name=${k}]`).join(),'edit.general.funktionen'],['[name=log_message_content]','edit.general.protokoll']]);
    bindForm('#aufgaben-form',async(f,b)=>{
-    const patch={features:schluessel.filter(k=>f.elements[k].checked)};
-    if(f.elements.log_message_content)patch.log_message_content=f.elements.log_message_content.checked;
+    const patch={};if(aufgabenDa()&&can('edit.general.funktionen'))patch.features=schluessel.filter(k=>f.elements[k].checked);
+    if(f.elements.log_message_content&&can('edit.general.protokoll'))patch.log_message_content=f.elements.log_message_content.checked;
     const vorher=schluessel.filter(an).join(),r=await sichern(patch,b);
-    if(f.isConnected&&!r?.waiting&&can('run.sync')&&vorher!==patch.features.join())$('#aufgaben-danach').hidden=false;
+    if(f.isConnected&&!r?.waiting&&can('run.sync')&&patch.features&&vorher!==patch.features.join())$('#aufgaben-danach').hidden=false;
    });
    $('#aufgaben-uebertragen').onclick=e=>{const zeile=$('#aufgaben-danach');action('sync',{},e.currentTarget).then(()=>{zeile.hidden=true;}).catch(err=>toast(err.message,true));};
-  }},['edit.general']);
+  }},jarvis?['edit.general.funktionen','edit.general.protokoll']:['edit.general.funktionen']);
 
  if(jarvis){
   const ziel=c.channels?vwKanal(c.channels.birthdays):'';
@@ -96,23 +96,25 @@ function configuration(){
   teil({id:'xp',titel:'Punkte (XP)',icon:'<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>',kurz:()=>{const s=settings();return s.text_xp===undefined?'Punkte fürs Schreiben und Reden':`${number(s.text_xp)} XP je Nachricht`;},
    inhalt:`<h2>Punkte (XP)</h2><p>Wer mitmacht, sammelt Punkte. Mit genug Punkten steigt man eine Stufe auf.</p>
    ${c.features&&!an('activity')?`<div class="hinweis-zeile"><p>Das Zählen ist gerade ausgeschaltet.</p><button type="button" class="quiet" data-zu-abschnitt="aufgaben">Einschalten</button></div>`:''}
-   <form id="punkte-form" novalidate><h3>Fürs Schreiben</h3><div class="zahlen-felder">${zahl('text_xp','Punkte je Nachricht','XP')}${zahl('minimum_message_length','Ab dieser Länge','Zeichen')}${zahl('text_cooldown_seconds','Pause dazwischen','Sekunden',{hinweis:'0 heißt: keine Pause.',hilfe:'text_cooldown_seconds'})}</div>
-   <h3>Fürs Reden im Sprachchat</h3>${schalter({name:'voice_enabled',label:'Im Sprachchat gibt es Punkte',an:!!c.voice_enabled,hinweis:'Jarvis hört nicht zu. Er zählt nur die Zeit.',hilfe:'voice_enabled'})}<div class="zahlen-felder" id="punkte-sprache">${zahl('voice_xp_per_minute','Punkte je Minute','XP')}${zahl('voice_minimum_members','Mindestens so viele Leute','Leute')}</div>
-   <h3>Für Sprachnachrichten</h3><div class="zahlen-felder">${zahl('voice_message_xp_per_minute','Punkte je Minute Aufnahme','XP',{hinweis:'0 heißt: keine Punkte dafür.'})}</div>
+   <form id="punkte-form" novalidate>${c.text_xp===undefined?'':`<h3>Fürs Schreiben</h3><div class="zahlen-felder">${zahl('text_xp','Punkte je Nachricht','XP')}${zahl('minimum_message_length','Ab dieser Länge','Zeichen')}${zahl('text_cooldown_seconds','Pause dazwischen','Sekunden',{hinweis:'0 heißt: keine Pause.',hilfe:'text_cooldown_seconds'})}</div>`}
+   ${c.voice_enabled===undefined?'':`<h3>Fürs Reden im Sprachchat</h3>${schalter({name:'voice_enabled',label:'Im Sprachchat gibt es Punkte',an:!!c.voice_enabled,hinweis:'Jarvis hört nicht zu. Er zählt nur die Zeit.',hilfe:'voice_enabled'})}<div class="zahlen-felder" id="punkte-sprache">${zahl('voice_xp_per_minute','Punkte je Minute','XP')}${zahl('voice_minimum_members','Mindestens so viele Leute','Leute')}</div>
+   <h3>Für Sprachnachrichten</h3><div class="zahlen-felder">${zahl('voice_message_xp_per_minute','Punkte je Minute Aufnahme','XP',{hinweis:'0 heißt: keine Punkte dafür.'})}</div>`}
    <div class="beispiel" id="punkte-beispiel" aria-live="polite"></div>${speichern()}</form>`,
    binden(){
-    const f=$('#punkte-form'),wert=k=>Math.max(0,Math.floor(Number(f.elements[k].value)||0));
+    const f=$('#punkte-form'),wert=k=>Math.max(0,Math.floor(Number(f.elements[k]?.value)||0)),schreiben=!!f.elements.text_xp,sprechen=!!f.elements.voice_enabled;
     const zeigen=()=>{
-     const sprache=f.elements.voice_enabled.checked;$('#punkte-sprache').hidden=!sprache;
+     const sprache=sprechen&&f.elements.voice_enabled.checked;if(sprechen)$('#punkte-sprache').hidden=!sprache;
+     // Das Beispiel rechnet beides zusammen. Fehlt eine Hälfte, wäre es falsch.
+     $('#punkte-beispiel').hidden=!schreiben||!sprechen;
      const text=10*wert('text_xp'),reden=sprache?30*wert('voice_xp_per_minute'):0,summe=text+reden,stufe=Math.floor(Math.sqrt(summe/100));
      $('#punkte-beispiel').innerHTML=`<strong>So rechnet Jarvis</strong><p>Max schreibt 10 Nachrichten: ${number(text)} XP.${sprache?` Dann redet er 30 Minuten: ${number(reden)} XP.`:''} Zusammen sind das <strong>${number(summe)} XP</strong>. Damit ist er auf Stufe ${number(stufe)}.</p>${wert('text_cooldown_seconds')?`<p>Zwischen zwei Nachrichten müssen ${number(wert('text_cooldown_seconds'))} Sekunden liegen, sonst zählt nur die erste.</p>`:''}`;
     };
     f.addEventListener('input',zeigen);f.addEventListener('change',zeigen);zeigen();
-    if(!can('edit.activity'))formSperren(f);
+    teileSperren(f,[['[name=text_xp],[name=minimum_message_length],[name=text_cooldown_seconds]','edit.activity.text'],['[name^=voice_]','edit.activity.sprache']]);
     bindForm(f,async(form,b)=>{
-     const patch={voice_enabled:form.elements.voice_enabled.checked};
+     const patch={};if(sprechen&&can('edit.activity.sprache'))patch.voice_enabled=form.elements.voice_enabled.checked;
      for(const k of ['text_xp','minimum_message_length','text_cooldown_seconds','voice_xp_per_minute','voice_minimum_members','voice_message_xp_per_minute']){
-      const v=form.elements[k].value.trim();if(!/^\d+$/.test(v))throw Error('Bitte überall eine ganze Zahl eintragen.');patch[k]=Number(v);
+      if(!form.elements[k]||form.elements[k].disabled)continue;const v=form.elements[k].value.trim();if(!/^\d+$/.test(v))throw Error('Bitte überall eine ganze Zahl eintragen.');patch[k]=Number(v);
      }
      if(patch.voice_minimum_members<1)throw Error('Im Sprachchat muss mindestens 1 Person sein.');
      await sichern(patch,b);
@@ -159,7 +161,7 @@ function configuration(){
    const f=$('#texte-form'),zeigen=()=>{for(const el of $$('.text-feld',f))$('.beispiel',el).textContent='So sieht es aus: '+platz.reduce((t,[p,,w])=>t.replaceAll('{'+p+'}',w),$('textarea',el).value);};
    f.addEventListener('input',zeigen);zeigen();
    f.addEventListener('click',e=>{const b=e.target.closest('[data-einfuegen]');if(!b)return;const t=$('textarea',b.closest('.text-feld'));t.setRangeText('{'+b.dataset.einfuegen+'}',t.selectionStart,t.selectionEnd,'end');t.focus();t.dispatchEvent(new Event('input',{bubbles:true}));});
-   if(!can('edit.embeds'))formSperren(f);
+   if(!can('edit.embeds.texte'))formSperren(f);
    bindForm(f,async(form,b)=>{
     const messages={};
     for(const [k,label] of texte){
@@ -170,7 +172,7 @@ function configuration(){
     }
     await sichern({messages},b);
    });
-  }},['edit.embeds']);
+  }},['edit.embeds.texte']);
 
  if(currentUser?.is_owner){
   // Jeder Bot hat seine eigene Liste. Der Schutz wirkt nur bei Ultron, denn nur er wirft raus und sperrt.
@@ -207,7 +209,7 @@ function configuration(){
   binden(){
    const f=$('#technik-form');
    if(f){
-    if(!technik.some(([k])=>darf(k)))formSperren(f);
+    teileSperren(f,technik.map(([k])=>[`[name=${k}]`,settingPermissions[k]]));
     bindForm(f,async(form,b)=>{
      const patch={};
      for(const [k] of technik){const el=form.elements[k];if(!el||el.disabled)continue;const v=/_seconds$/.test(k)?Number(el.value):el.value.trim();if(v!==c[k])patch[k]=v;}
@@ -218,7 +220,7 @@ function configuration(){
    }
    if($('#zum-nachladen'))$('#zum-nachladen').onclick=()=>{nachladenOffen=nachladenHin=true;geheZu('logs');};
    if($('#profi-form'))bindForm('#profi-form',async(form,b)=>{let patch;try{patch=JSON.parse(form.elements.patch.value);}catch(e){throw Error('Der Text ist kein gültiges JSON. Prüfe Klammern, Kommas und Anführungszeichen.');}await sichern(patch,b);});
-  }},['edit.sources','edit.embeds','edit.general']);
+  }},['edit.sources.tempo','edit.embeds.farbe','edit.general.name']);
 
  if(!teile.length){
   $('#content').innerHTML=jarvis?empty('Hier gibt es für dich nichts einzustellen.','Basti kann dir mehr freigeben.'):`<div class="panel">${leer('Das macht Jarvis','Was du einstellen darfst, findest du bei ihm.',{knopf:'<button type="button" class="primary" id="zu-jarvis">Zu Jarvis wechseln</button>'})}</div>`;
@@ -268,10 +270,13 @@ function modGrundDagegen(p,was){
  if(was==='unban'&&p.mitglied)return `${n} ist auf dem Server und gar nicht gesperrt.`;
  return '';
 }
+/* Bis 1 Stunde und länger sind zwei verschiedene Rechte. „eigene“ geht immer, die Zahl wird beim Abschicken geprüft. */
+function pauseErlaubt(d){const n=Number.parseInt(d);return !n||can(n*{m:1,h:60,d:1440}[String(d).slice(-1)]>60?'moderate.timeout.lang':'moderate.timeout.kurz');}
 function modDauer(e){
  if(e.dauer!=='eigene')return e.dauer;
  const n=String(e.zahl||'').trim();if(!/^\d+$/.test(n)||Number(n)<1)throw Error('Bitte trag ein, wie lange die Pause dauern soll.');
  if(Number(n)*{m:1,h:60,d:1440}[e.einheit]>28*1440)throw Error('Eine Pause darf höchstens 28 Tage dauern.');
+ if(!pauseErlaubt(Number(n)+e.einheit))throw Error(pauseErlaubt('1h')?'Du darfst höchstens 1 Stunde Pause geben.':'Du darfst nur Pausen über 1 Stunde geben.');
  return Number(n)+e.einheit;
 }
 function modDauerText(d){const n=Number.parseInt(d),e=String(d).slice(-1);return {m:n===1?'1 Minute':`${n} Minuten`,h:n===1?'1 Stunde':`${n} Stunden`,d:n===1?'1 Tag':`${n} Tage`}[e]||d;}
@@ -307,7 +312,8 @@ function modFormular(){
  const schritt=(n,frage,inhalt)=>`<div class="mod-schritt"><h3><span class="schritt-zahl">${n}</span>${esc(frage)}</h3>${inhalt}</div>`;
  let n=0,html=schritt(++n,m.wer,p?`<div class="person-gewaehlt"><span class="person-bild">${esc(ersterBuchstabe(p.name))}</span><div>${p.name?identity(p.name,p.id):`<strong>${esc(modName(p))}</strong>`}<small>${esc(modStand(p)||(p.username?'@'+p.username:''))}</small></div><button type="button" class="quiet" id="person-aendern">Ändern</button></div>`:`<input type="search" id="person-suche" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Name eintippen" aria-label="Name eintippen" value="${esc(e.suche)}"><p id="person-hinweis" class="small" role="status"></p><div id="person-liste" class="person-liste"></div>`);
  if(p){
-  if(e.was==='timeout')html+=schritt(++n,'Wie lange?',`${wahlKnoepfe({name:'dauer',label:'Wie lange?',wert:e.dauer,optionen:PAUSEN})}<div class="eigene-dauer" ${e.dauer==='eigene'?'':'hidden'}><input type="number" name="zahl" min="1" step="1" inputmode="numeric" value="${esc(e.zahl)}" aria-label="Wie lange?" placeholder="30"><select name="einheit" aria-label="Minuten, Stunden oder Tage">${auswahl([['m','Minuten'],['h','Stunden'],['d','Tage']],e.einheit)}</select></div>`);
+  if(e.was==='timeout'&&!pauseErlaubt(e.dauer))e.dauer=pauseErlaubt('10m')?'10m':'1d';
+  if(e.was==='timeout')html+=schritt(++n,'Wie lange?',`${pauseErlaubt('10m')&&pauseErlaubt('1d')?'':`<p class="small muted">${pauseErlaubt('10m')?'Du darfst bis zu 1 Stunde Pause geben.':'Du darfst nur Pausen über 1 Stunde geben.'} Basti kann dir mehr freigeben.</p>`}${wahlKnoepfe({name:'dauer',label:'Wie lange?',wert:e.dauer,optionen:PAUSEN})}<div class="eigene-dauer" ${e.dauer==='eigene'?'':'hidden'}><input type="number" name="zahl" min="1" step="1" inputmode="numeric" value="${esc(e.zahl)}" aria-label="Wie lange?" placeholder="30"><select name="einheit" aria-label="Minuten, Stunden oder Tage">${auswahl([['m','Minuten'],['h','Stunden'],['d','Tage']],e.einheit)}</select></div>`);
   if(['unban','reinvite'].includes(e.was)){
    const muss=e.was==='reinvite',kanal=`<select name="invite_channel" aria-label="In welchen Kanal führt der Link?"><option value="">Kanal auswählen</option>${kanaele.map(ch=>`<option value="${esc(ch.id)}" ${String(ch.id)===e.kanal?'selected':''}># ${esc(idLabel(ch.name,ch.id))}</option>`).join('')}</select>`;
    html+=schritt(++n,muss?'In welchen Kanal führt der Link?':'Gleich wieder einladen?',`${muss?'':schalter({name:'notify',label:'Ja, schick einen Link',an:e.einladen,hinweis:can('moderate.reinvite')?'Jarvis schickt den Link als private Nachricht.':'Dafür fehlt dir das Recht „Wieder einladen“.',attr:can('moderate.reinvite')?'':'disabled'})}<div class="einlade-kanal" ${muss||e.einladen?'':'hidden'}>${muss?'':'<p>In welchen Kanal führt der Link?</p>'}${kanal}<p class="small muted">Dein Grund steht mit in der Nachricht. Manche Leute haben private Nachrichten ausgeschaltet. Dann bekommst du den Link hier zum Weitergeben.</p></div>`);
@@ -316,7 +322,7 @@ function modFormular(){
   const sperre=g?.example?`Das ist nur ein Beispiel-Server. Sobald ${b.name} einmal läuft, kannst du das hier wirklich machen.`:!g?`${b?.name||'Der Bot'} ist auf diesem Server nicht dabei.`:!b.online?`${b.name} ist gerade aus. Sobald er läuft, geht es weiter.`:modFehlt(g,e.was)?.[0]||'',weg=g&&!g.example&&b.online?modFehlt(g,e.was)?.[1]:'';
   html+=`<div class="mod-abschluss">${sperre?`<p class="hinweis-text">${esc(sperre)}${weg&&pageAllowed(weg)?` <button type="button" class="textknopf" id="mod-hin">Jetzt einstellen</button>`:''}</p>`:''}<button class="${['kick','ban'].includes(e.was)?'danger':'primary'}" ${sperre?'disabled':''}>${esc(m.titel)}</button><button type="button" class="quiet" id="mod-abbruch">Abbrechen</button></div>`;
  }
- f.hidden=false;f.innerHTML=html;
+ f.hidden=false;f.innerHTML=html;for(const r of $$('[name=dauer]',f))r.disabled=!pauseErlaubt(r.value);
  if(!p)modSuche();
  f.oninput=ev=>{
   const el=ev.target;
@@ -400,7 +406,7 @@ function modVerlauf(){
   const m=MASSNAHMEN[r.action],von=r.web_account?.display_name||r.actor_name||leute.get(String(r.actor))?.name,stand={failed:'Hat nicht geklappt',unknown:'Nicht sicher, ob es geklappt hat',pending:'Läuft noch'}[r.status],dm={failed:'Private Nachricht kam nicht an',blocked:'Private Nachricht kam nicht an',sent:'Link zugeschickt'}[r.notification_status];
   return `<li><span class="mod-punkt mod-${m?.bot||'jarvis'}">${svgIcon(m?.icon||'<circle cx="12" cy="12" r="8"/>')}</span><div><p>${identity(leute.get(String(r.target))?.name||(String(r.target_name)!==String(r.target)?r.target_name:''),r.target)} ${m?m.getan:esc(r.action)}</p><p class="mod-grund">${esc(r.reason||'Ohne Grund')}</p><small>${esc([von?'von '+von:'',vorZeit(Date.parse(r.created)/1000)].filter(Boolean).join(', '))}</small>${stand?`<small class="mod-fehler">${stand}</small>`:''}${dm?`<small>${dm}</small>`:''}</div></li>`;
  };
- $('#mod-verlauf').innerHTML=`<h2>Zuletzt passiert</h2>${alle.length?`<ul class="mod-liste">${alle.slice(0,6).map(zeile).join('')}</ul>${alle.length>6?aufklapp('Ältere anzeigen',`<ul class="mod-liste">${alle.slice(6,60).map(zeile).join('')}</ul>`,{rechts:number(alle.length-6)}):''}`:leer(can('view.logs')?'Noch nichts passiert':'Den Verlauf siehst du nicht',can('view.logs')?'Hier steht später, wer wann eine Pause bekommen hat und warum.':'Basti kann ihn dir freigeben.',{figurName:'ultron',pose:'denken'})}`;
+ $('#mod-verlauf').innerHTML=`<h2>Zuletzt passiert</h2>${alle.length?`<ul class="mod-liste">${alle.slice(0,6).map(zeile).join('')}</ul>${alle.length>6?aufklapp('Ältere anzeigen',`<ul class="mod-liste">${alle.slice(6,60).map(zeile).join('')}</ul>`,{rechts:number(alle.length-6)}):''}`:leer(can('view.logs.moderation')?'Noch nichts passiert':'Den Verlauf siehst du nicht',can('view.logs.moderation')?'Hier steht später, wer wann eine Pause bekommen hat und warum.':'Basti kann ihn dir freigeben.',{figurName:'ultron',pose:'denken'})}`;
 }
 
 /* ---------- Protokoll ---------- */
@@ -435,8 +441,8 @@ function logs(){
  const c=settings(),g=guild(),wer=bot==='jarvis'?'Jarvis':'Ultron',ereignisse=(g.events||[]).slice().sort((a,b)=>Date.parse(b.created)-Date.parse(a.created)),anzahl={};
  for(const e of ereignisse)anzahl[ereignisArt(e)]=(anzahl[ereignisArt(e)]||0)+1;
  if(ereignisFilter&&!anzahl[ereignisFilter])ereignisFilter='';
- const andere=data.bots.find(b=>b.bot!==bot),beiAnderen=can('view.logs')&&bot==='jarvis'?`<p class="small muted">Wer den Server verlassen hat, steht bei Ultron. <button type="button" class="textknopf" id="zum-anderen">Zu Ultron</button></p>`:'';
- $('#content').innerHTML=`${can('view.logs')?`<section class="panel protokoll"><div class="protokoll-kopf"><h2>Das hat ${wer} notiert</h2>${ereignisse.length?`<div class="knopfwahl" role="group" aria-label="Was möchtest du sehen?">${[['','Alles',ereignisse.length],...Object.entries(EREIGNISARTEN).filter(([k])=>anzahl[k]).map(([k,a])=>[k,a.label,anzahl[k]])].map(([k,l,n])=>`<button type="button" class="wahl-taste" data-art="${k}">${esc(l)} <small>${number(n)}</small></button>`).join('')}</div>`:''}</div><div id="ereignisse"></div>${andere?beiAnderen:''}</section>`:''}${can('run.scan')?`<div id="nachladen"></div>`:''}`;
+ const andere=data.bots.find(b=>b.bot!==bot),beiAnderen=can('view.logs.mitglieder')&&bot==='jarvis'?`<p class="small muted">Wer den Server verlassen hat, steht bei Ultron. <button type="button" class="textknopf" id="zum-anderen">Zu Ultron</button></p>`:'';
+ $('#content').innerHTML=`${can('view.logs')?`<section class="panel protokoll"><div class="protokoll-kopf"><h2>Das hat ${wer} notiert</h2>${ereignisse.length?`<div class="knopfwahl" role="group" aria-label="Was möchtest du sehen?">${[['','Alles',ereignisse.length],...Object.entries(EREIGNISARTEN).filter(([k])=>anzahl[k]).map(([k,a])=>[k,a.label,anzahl[k]])].map(([k,l,n])=>`<button type="button" class="wahl-taste" data-art="${k}">${esc(l)} <small>${number(n)}</small></button>`).join('')}</div>`:''}</div><div id="ereignisse"></div>${['nachrichten','moderation','mitglieder'].every(k=>can('view.logs.'+k))?'':'<p class="small muted">Du siehst hier nur einen Teil. Basti kann dir mehr freigeben.</p>'}${andere?beiAnderen:''}</section>`:''}${can('run.scan')?`<div id="nachladen"></div>`:''}`;
  const zeichnen=()=>{
   for(const b of $$('[data-art]'))b.setAttribute('aria-pressed',String(b.dataset.art===ereignisFilter)),b.classList.toggle('an',b.dataset.art===ereignisFilter);
   const liste=ereignisse.filter(e=>!ereignisFilter||ereignisArt(e)===ereignisFilter),tage=[...new Set(liste.map(e=>tagName(e.created)))];
@@ -447,20 +453,23 @@ function logs(){
  if(can('run.scan'))nachladen(c,g);
 }
 function nachladen(c,g){
+ // Wer nur nachladen darf, bekommt die Einstellungen dazu nicht vom Server. Dann steht hier nur der Knopf.
+ const einstellen=can('run.scan.einstellen')||c.history_scan_limit!==undefined;
  const labels={...currentBot().channel_labels,...Object.fromEntries(supportedCommands().map(([k,v])=>[k,'Befehl /'+(c.command_settings?.[k]?.name||v[0])]))};
  const jetzt=mengeText(c.history_scan_limit??50),fest=[['50','50 Nachrichten (normal)'],['100','100 Nachrichten'],['500','500 Nachrichten'],['alle','Alle (kann lange dauern)'],['keine','Keine']];
  const optionen=wert=>fest.some(([v])=>v===wert)||wert===''?fest:[...fest,[wert,`${number(wert)} Nachrichten`]];
  const abweichend=k=>{const o=c.history_scan_overrides?.[k];return o===undefined||mengeText(o)===jetzt?'':mengeText(o);};
- $('#nachladen').innerHTML=aufklapp('Älteres nachladen',`<p>Nach einem Neustart liest der Bot seine eigenen alten Nachrichten noch einmal. So findet er sie wieder. Punkte (XP) gibt es dafür keine.</p><form id="nachladen-form"><div class="nachladen-zeile">${feld({name:'limit',label:'Wie viele von jeder Sorte?',optionen:optionen(jetzt),wert:jetzt,hilfe:'limit'})}<button type="button" class="quiet" id="nachladen-jetzt">Jetzt nachladen</button></div>${aufklapp('Für einzelne Sorten anders einstellen',`<div class="form-grid">${Object.entries(labels).map(([k,l])=>feld({name:'scan_'+k,label:ohneBildzeichen(l),optionen:[['','So wie oben'],...optionen(abweichend(k))],wert:abweichend(k)})).join('')}</div><button type="button" class="quiet" id="nachladen-gleich">Überall so wie oben</button>`)}${speichern()}</form>${g.index_count?`<p class="small muted">${number(g.index_count)} Nachrichten sind gemerkt.</p>`:''}${g.scans?.length?aufklapp('Letztes Nachladen',`<ul class="kurz-liste">${g.scans.map(r=>`<li><span>${esc(ohneBildzeichen(scanCategory(r.category)))}</span><small>${number(r.examined)} gelesen, ${number(r.indexed)} gemerkt, ${esc(r.status)}</small></li>`).join('')}</ul>`,{rechts:number(g.scans.length)}):''}`,{offen:nachladenOffen,attr:'id="nachladen-klappe"'});
+ $('#nachladen').innerHTML=aufklapp('Älteres nachladen',`<p>Nach einem Neustart liest der Bot seine eigenen alten Nachrichten noch einmal. So findet er sie wieder. Punkte (XP) gibt es dafür keine.</p><form id="nachladen-form"><div class="nachladen-zeile">${einstellen?feld({name:'limit',label:'Wie viele von jeder Sorte?',optionen:optionen(jetzt),wert:jetzt,hilfe:'limit'}):''}<button type="button" class="quiet" id="nachladen-jetzt">Jetzt nachladen</button></div>${!einstellen?'':aufklapp('Für einzelne Sorten anders einstellen',`<div class="form-grid">${Object.entries(labels).map(([k,l])=>feld({name:'scan_'+k,label:ohneBildzeichen(l),optionen:[['','So wie oben'],...optionen(abweichend(k))],wert:abweichend(k)})).join('')}</div><button type="button" class="quiet" id="nachladen-gleich">Überall so wie oben</button>`)+speichern()}</form>${g.index_count?`<p class="small muted">${number(g.index_count)} Nachrichten sind gemerkt.</p>`:''}${g.scans?.length?aufklapp('Letztes Nachladen',`<ul class="kurz-liste">${g.scans.map(r=>`<li><span>${esc(ohneBildzeichen(scanCategory(r.category)))}</span><small>${number(r.examined)} gelesen, ${number(r.indexed)} gemerkt, ${esc(r.status)}</small></li>`).join('')}</ul>`,{rechts:number(g.scans.length)}):''}`,{offen:nachladenOffen,attr:'id="nachladen-klappe"'});
  $('#nachladen-klappe').ontoggle=e=>{if(e.target.id==='nachladen-klappe')nachladenOffen=e.target.open;};
  if(nachladenHin){nachladenHin=false;setTimeout(()=>$('#nachladen')?.scrollIntoView({block:'start'}),60);}
  const f=$('#nachladen-form');
- $('#nachladen-gleich').onclick=()=>{for(const el of $$('select[name^=scan_]',f))el.value='';formGeaendert(f);};
+ if(einstellen)$('#nachladen-gleich').onclick=()=>{for(const el of $$('select[name^=scan_]',f))el.value='';formGeaendert(f);};
  bindForm(f,async(form,b)=>{
   // Jede Sorte bekommt einen festen Wert. „So wie oben“ heißt: derselbe Wert wie die allgemeine Auswahl.
   const limit=form.elements.limit.value,history_scan_overrides={...c.history_scan_overrides};
   for(const k of Object.keys(labels))history_scan_overrides[k]=form.elements['scan_'+k].value||limit;
   await action('settings',{patch:{history_scan_limit:limit,history_scan_overrides}},b);
  });
+ teileSperren(f,[['select,#nachladen-gleich','run.scan.einstellen'],['#nachladen-jetzt','run.scan.starten']]);
  $('#nachladen-jetzt').onclick=async e=>{try{if(f.classList.contains('geaendert'))throw Error('Bitte zuerst speichern. Dann nachladen.');await action('scan',{},e.currentTarget);render();}catch(err){toast(err.message,true);}};
 }

@@ -27,31 +27,61 @@ from botapp.control_bus import ControlBus, control_path
 from botapp.instance import InstanceLock
 from botapp.runtime import read_state, write_state
 from botapp.dashboard_auth import (OWNER_ACCOUNT_ID, AuthorizationError, hash_password, password_record, password_matches,
-    public_user, catalog, has, require, authorize_action, filter_snapshots, is_user_manager, management_capabilities)
+    public_user, catalog, permission_parents, has, allow, own_part, authorize_action, filter_snapshots, is_user_manager, management_capabilities)
 import helper_api
 import offline_state
+import operator_api
 import sicherung
 import social_api
 
 COOKIE = "mittelkap_session"
 SESSION_SECONDS = 8 * 60 * 60
 BODY_LIMIT, MAX_DEPTH, MAX_WAITING = 256 * 1024, 20, 200
+SIGNED_OUT = "Du wurdest abgemeldet. Melde dich einfach wieder an."
 UNREADABLE = "Die Anfrage konnte nicht gelesen werden. Bitte lade die Seite neu."
 ATTEMPTS, ATTEMPTS_TOGETHER, ATTEMPT_SECONDS = 5, 40, 300
 NOBODY = password_record(secrets.token_urlsafe(32))  # Checked for unknown names, see login().
 
 
+def session_id(request):
+    return hashlib.sha256(request.cookies.get(COOKIE, "").encode("utf-8", "replace")).hexdigest()
+
+
 def session(request):
-    raw = request.cookies.get(COOKIE, "")
-    digest = hashlib.sha256(raw.encode("utf-8", "replace")).hexdigest()
     bus = request.app["bus"]
-    row = bus.db.execute("SELECT * FROM dashboard_sessions WHERE id=? AND expires>?", (digest, time.time())).fetchone()
+    row = bus.db.execute("SELECT * FROM dashboard_sessions WHERE id=? AND expires>?", (session_id(request), time.time())).fetchone()
     if not row:
         return None
     user = bus.auth.get(row["user_id"])
     if not user or not user["enabled"] or user["auth_version"] != row["user_version"]:
         return None
     return {**dict(row), "user": user}
+
+
+def was_signed_out(request):
+    """Did the owner sign out exactly this browser? Only the browser itself has its long random cookie, so nobody else can ask.
+    A made-up cookie, a time that ran out, a new password and a closed account all get the ordinary answer."""
+    bus = request.app["bus"]
+    row = bus.db.execute("SELECT user_id FROM dashboard_signed_out WHERE id=? AND expires>?", (session_id(request), time.time())).fetchone()
+    user = bus.auth.get(row["user_id"]) if row else None
+    return bool(user and user["enabled"])
+
+
+async def owner_action(request, handler):
+    """Notes which sign-ins the owner has ended. The operator area only deletes them, and then nobody could tell why they are gone."""
+    try:
+        ends = (await json_object(request)).get("art") == "abmelden"
+    except ValueError:
+        ends = False  # The handler explains what is wrong.
+    db = request.app["bus"].db
+    before = db.execute("SELECT id,user_id,expires FROM dashboard_sessions WHERE expires>?", (time.time(),)).fetchall() if ends else []
+    response = await handler(request)
+    if before and response.status == 200:
+        left = {row["id"] for row in db.execute("SELECT id FROM dashboard_sessions")}
+        with db:
+            db.execute("DELETE FROM dashboard_signed_out WHERE expires<?", (time.time(),))
+            db.executemany("INSERT OR REPLACE INTO dashboard_signed_out VALUES (?,?,?)", [tuple(row) for row in before if row["id"] not in left])
+    return response
 
 
 def current_user(request):
@@ -98,10 +128,14 @@ async def checked(request, handler):
     public = {"/api/auth", "/api/login", "/api/setup"}
     if request.path.startswith("/api/") and request.path not in public:
         auth = session(request)
+        if not auth and was_signed_out(request):
+            return web.json_response({"error": SIGNED_OUT, "signed_out": True}, status=401)
         if not auth:
             return web.json_response({"error": "Bitte melde dich zuerst an."}, status=401)
         if request.method not in {"GET", "HEAD"} and not same(request.headers.get("X-CSRF-Token"), auth["csrf"]):
             return web.json_response({"error": "Deine Anmeldung gilt nicht mehr. Bitte lade die Seite neu."}, status=403)
+        if request.path == "/api/operator/aktion" and auth["user"]["is_owner"]:
+            return await owner_action(request, handler)
     return await handler(request)
 
 
@@ -144,7 +178,8 @@ async def auth_info(request):
     auth = session(request)
     return web.json_response({"configured": bool(request.app["bus"].auth.get(OWNER_ACCOUNT_ID)), "authenticated": bool(auth),
                               "csrf": auth["csrf"] if auth else None, "user": public_user(auth["user"]) if auth else None,
-                              "permission_catalog": catalog(), "setup_key_required": bool(request.app['setup_key'])})
+                              "permission_catalog": catalog(), "permission_parents": permission_parents(), "setup_key_required": bool(request.app['setup_key']),
+                              **({"signed_out": True} if not auth and was_signed_out(request) else {})})
 
 
 def logged_in(request, identity=OWNER_ACCOUNT_ID):
@@ -208,8 +243,10 @@ async def login(request):
     data = await json_object(request)
     # Behind the web host everybody has the same address. Counting per name keeps one person's typing
     # mistakes from locking out everyone else; the higher total still stops guessing across names.
-    source = (request.remote or "local") + "|"
-    attempt = reserve_attempt(bus, source + str(data.get("username", "basti")).strip().casefold()[:40], source)
+    # Sometimes people type their password into the field for the name. So neither of the two is stored readable.
+    disguised = request.app["operator"].disguised
+    source = disguised(request.remote or "local") + "|"
+    attempt = reserve_attempt(bus, source + disguised(str(data.get("username", "basti")).strip().casefold()[:40]), source)
     if attempt is None:
         return too_many_attempts()
     user = bus.auth.by_username(data.get("username", "basti"))
@@ -257,11 +294,11 @@ async def password_change(request):
 
 async def users_list(request):
     actor = account_manager(request)
-    return web.json_response({"users": request.app["bus"].auth.users(actor), "catalog": catalog(), "management": management_capabilities(actor)})
+    return web.json_response({"users": request.app["bus"].auth.users(actor), "catalog": catalog(), "parents": permission_parents(), "management": management_capabilities(actor)})
 
 
 async def users_create(request):
-    require(current_user(request), "users.create")
+    allow(current_user(request), "users.create")
     data = await json_object(request)
     if not isinstance(data, dict) or set(data) - {"username", "display_name", "password", "permissions", "enabled"}:
         raise ValueError("Unbekannte Kontoeinstellung.")
@@ -276,7 +313,7 @@ async def users_update(request):
     actor = account_manager(request)
     data = await json_object(request)
     if "password" in data:
-        require(actor, "users.password")
+        allow(actor, "users.password")
     record = await asyncio.to_thread(password_record, data["password"]) if "password" in data else None
     actor = current_user(request)
     user = request.app["bus"].auth.update_user(actor, request.match_info["identity"], data, record)
@@ -291,8 +328,8 @@ async def preferences_update(request):
 
 async def card_preview(request):
     user = current_user(request)
-    if not (has(user, "edit.embeds") or has(user, "send.messages")):
-        raise AuthorizationError("Für die Kartenvorschau fehlt dir das Recht.")
+    if not any(has(user, right) for right in ("edit.embeds.texte", "edit.embeds.karten", "edit.embeds.farbe", "send.messages")):
+        raise AuthorizationError("Für die Vorschau der Karte fehlt dir das Recht. Frag die Person, die dir den Zugang gegeben hat.")
     data = await json_object(request)
     if data.get("kind") not in {"welcome", "farewell", "birthday"}:
         raise ValueError("Eine Vorschau gibt es nur für Willkommen, Abschied und Geburtstag.")
@@ -355,7 +392,10 @@ async def enqueue(request):
     if kind in {"moderation", "send_embed", "xp"} and payload.get("confirm") is not True:
         raise ValueError("Bitte bestätige zuerst, dass du das wirklich willst.")
     user = current_user(request)
-    authorize_action(user, kind, payload)
+    if kind == "settings":
+        # Whole cards come in, only what this person may change goes on to the bot.
+        payload = {**payload, "patch": own_part(user, payload["patch"], offline_state.effective_settings(bot, place), bot)}
+    authorize_action(user, kind, payload, bot)
     if kind == "settings":
         if target["waiting"] >= MAX_WAITING:
             raise ValueError(f"Es warten schon sehr viele Änderungen auf {target['name']}. Er muss sie zuerst übernehmen.")
@@ -373,7 +413,7 @@ async def action(request):
         raise AuthorizationError("Dieser Auftrag gehört einem anderen Webkonto.")
     if not user["is_owner"]:
         row = request.app["bus"].db.execute("SELECT payload FROM dashboard_actions WHERE id=?", (result["id"],)).fetchone()
-        authorize_action(user, result["kind"], json.loads(row["payload"]))
+        authorize_action(user, result["kind"], json.loads(row["payload"]), result["bot"])
     return web.json_response(result)
 
 
@@ -416,8 +456,10 @@ async def process_control(app):
 
 
 def create_app(path=None, port=8765, public_url=None, setup_key=None, additional_urls=None):
-    app = web.Application(middlewares=[guard], client_max_size=BODY_LIMIT)
+    app = web.Application(middlewares=[guard, operator_api.watch], client_max_size=BODY_LIMIT)
     app["bus"], app["port"] = ControlBus(path), port
+    with app["bus"].db:
+        app["bus"].db.execute("CREATE TABLE IF NOT EXISTS dashboard_signed_out (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL)")
     public_url = public_url or os.environ.get('DASHBOARD_PUBLIC_URL', f'http://127.0.0.1:{port}')
     origin = urlsplit(public_url)
     if origin.scheme not in {'http', 'https'} or not origin.hostname or origin.path not in {'','/'} or origin.query or origin.fragment or origin.username or origin.password:
@@ -457,6 +499,7 @@ def create_app(path=None, port=8765, public_url=None, setup_key=None, additional
     if path is None:
         sicherung.setup(app, control_path().parent)
     helper_api.setup(app)
+    operator_api.setup(app)
     app.router.add_static("/static/", ROOT / "static", show_index=False)
     app.on_cleanup.append(close)
     return app

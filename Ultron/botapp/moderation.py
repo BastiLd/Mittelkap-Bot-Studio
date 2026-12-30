@@ -3,11 +3,13 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 from datetime import datetime, timedelta, timezone
 
 import aiohttp
 import discord
 
+from .dashboard_auth import allow, duration_seconds
 from .service import Reply
 
 MOD_COMMANDS = {"ban", "unban", "timeout", "kick", "untimeout", "reinvite"}
@@ -23,14 +25,10 @@ def user_id(value: str) -> int:
     return int(match.group(1) or match.group(2))
 
 
-def duration_seconds(value: str) -> int:
-    parts = re.findall(r"(\d+)([smhd])", value.casefold())
-    if not parts or "".join(n + unit for n, unit in parts) != value.casefold():
-        raise ValueError("Dauer mit s, m, h oder d angeben, zum Beispiel 10m, 2h oder 1h30m.")
-    seconds = sum(int(n) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[unit] for n, unit in parts)
-    if not 1 <= seconds <= 28 * 86400:
-        raise ValueError("Ein Timeout muss zwischen einer Sekunde und 28 Tagen liegen.")
-    return seconds
+def shortens(target, seconds) -> bool:
+    """A new timeout replaces the old one. Three seconds instead of three weeks would lift it."""
+    until = getattr(target, "timed_out_until", None)
+    return isinstance(until, datetime) and until.timestamp() > time.time() + seconds + 60
 
 
 class Moderation:
@@ -163,7 +161,9 @@ class Moderation:
             web_account = getattr(message, "dashboard_account", None)
             if web_account:
                 # Recheck revocation after Discord member/role lookups and lock waiting.
-                message.dashboard_authorize()
+                account = message.dashboard_authorize()
+                if command == "timeout" and shortens(target, seconds):
+                    allow(account, "moderate.untimeout")
             source_id = getattr(message.channel, "id", None)
             metadata = {"actor_name": str(actor), "target_name": str(target), "source_channel": source_id,
                         "source_url": getattr(message, "jump_url", f"https://discord.com/channels/{guild.id}/{source_id}"),

@@ -211,27 +211,32 @@ class ReadingTests(SiteCase):
 class PermissionTests(SiteCase):
     ROUTES = [
         ("GET", "/api/social/state", None, "social.view"), ("GET", "/api/social/live", None, "social.view"),
-        ("PATCH", "/api/social/settings", {"aktiv": False}, "social.edit"),
-        ("POST", "/api/social/commands", {}, "social.edit"), ("POST", "/api/social/timers", {}, "social.edit"), ("POST", "/api/social/links", {}, "social.edit"),
-        ("PATCH", "/api/social/links/" + "a" * 16, {}, "social.edit"), ("DELETE", "/api/social/links/" + "a" * 16, None, "social.edit"),
-        ("POST", "/api/social/regulars", {}, "social.edit"), ("GET", "/api/social/actions/" + "a" * 16, None, "social.view"),
-        ("PUT", "/api/social/apps/twitch", {}, "social.connect"), ("POST", "/api/social/connect", {}, "social.connect"),
-        ("POST", "/api/social/disconnect", {}, "social.connect"), ("POST", "/api/social/probe", {}, "social.view"),
-        ("POST", "/api/social/probe/wait", {}, "social.view"), ("POST", "/api/social/probe/reset", {}, "social.view"),
-        *[("POST", "/api/social/actions", {"kind": kind, "payload": {}, "confirm": True}, permission)
-          for kind, permission in social_api.ACTIONS.items() if permission != "social.connect"],
+        ("PATCH", "/api/social/settings", {"aktiv": False}, "social.anaus"),
+        ("POST", "/api/social/commands", {}, "social.befehle.neu"), ("POST", "/api/social/timers", {}, "social.timer.neu"), ("POST", "/api/social/links", {}, "social.links.neu"),
+        ("PATCH", "/api/social/links/" + "a" * 16, {}, "social.links.aendern"), ("DELETE", "/api/social/links/" + "a" * 16, None, "social.links.loeschen"),
+        ("POST", "/api/social/regulars", {}, "social.stammgaeste"), ("GET", "/api/social/actions/" + "a" * 16, None, "social.view"),
+        ("PUT", "/api/social/apps/twitch", {}, "social.zugang"), ("POST", "/api/social/connect", {}, "social.connect"),
+        ("POST", "/api/social/disconnect", {}, "social.connect"), ("POST", "/api/social/probe", {}, "social.probe"),
+        ("POST", "/api/social/probe/wait", {}, "social.probe"), ("POST", "/api/social/probe/reset", {}, "social.probe"),
+        *[("POST", "/api/social/actions", {"kind": kind, "payload": {}, "confirm": True}, permissions[0] if len(permissions) == 1 else "social.moderate")
+          for kind, permissions in social_api.ACTIONS.items() if kind not in {"connect", "disconnect"}],
     ]
 
     async def test_every_route_needs_a_sign_in_and_its_own_permission(self):
+        """The exact rights of every single field are in test_rechte.py."""
         stranger = {**HEADERS, "X-CSRF-Token": "x"}
-        everything = {p for *_, p in self.ROUTES}
-        others = {p: self.account("ohne-" + p.split(".")[1], *(everything - {p})) for p in everything}
-        labels = {c["id"]: c["label"] for c in server.catalog()}
+        catalog, parents, who = server.catalog(), server.permission_parents(), {}
+        for number, permission in enumerate({p for *_, p in self.ROUTES}):
+            who[permission] = self.account(f"ohne-{number}")
+            rights = [c["id"] for c in catalog if c["id"] not in {permission, *parents.get(permission, [])}]
+            with self.bus.db:  # Past the check, which would add the matching view rights.
+                self.bus.db.execute("UPDATE dashboard_users SET permissions=? WHERE username=?", (json.dumps(sorted(rights)), f"ohne-{number}"))
         for method, path, body, permission in self.ROUTES:
             with self.subTest(path=path, body=body):
                 await self.call(method, path, body, who=stranger, expect=401)
-                error = await self.call(method, path, body, who=others[permission], expect=403)
-                self.assertIn(labels[permission], error["error"])
+                error = await self.call(method, path, body, who=who[permission], expect=403)
+                self.assertTrue(any(c["label"] in error["error"] for c in catalog if c["id"] in {permission, *parents.get(permission, [])})
+                                or "Den Bereich Social Media ansehen" in error["error"], error)
         self.assertEqual(self.store.settings()["aktiv"], True)
 
     async def test_missing_csrf_and_foreign_origin_are_refused(self):
