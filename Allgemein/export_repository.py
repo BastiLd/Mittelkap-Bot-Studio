@@ -11,7 +11,7 @@ import sys
 from build_packages import FONT_FILES, packlists
 
 ROOT = Path(__file__).resolve().parent.parent
-AREAS = {"Jarvis", "Ultron", "Webseite", "Allgemein"}
+AREAS = {"Jarvis", "Ultron", "Webseite", "Chatbot", "Allgemein"}
 ROOT_FILES = {"README.md", ".gitignore", ".gitattributes", "start.py", "requirements.txt"}
 MANIFEST = "Allgemein/export-manifest.json"
 REPORT = "Allgemein/export-scan.json"
@@ -25,8 +25,12 @@ TOKEN_PATTERNS = {
     "openai_key": re.compile(r"sk-(?:proj-)?[A-Za-z0-9_-]{32,}"),
     "private_key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     "webhook_secret": re.compile(r"https://(?:canary\.|ptb\.)?discord(?:app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]{35,}"),
-    "literal_credential": re.compile(r'''(?i)(?:DISCORD_TOKEN|CLIENT_SECRET|ACCESS_TOKEN|API_KEY|DASHBOARD_SETUP_KEY)\s*[=:]\s*["']?[A-Za-z0-9_-]{25,}'''),
-    "private_network_address": re.compile(r"\b(?:192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})\b"),
+    # The quote after the name matters: the private file of the chat bot is JSON ("client_secret": "...").
+    "literal_credential": re.compile(r'''(?i)(?:DISCORD_TOKEN|CLIENT_SECRET|ACCESS_TOKEN|REFRESH_TOKEN|API_KEY|DASHBOARD_SETUP_KEY)["']?\s*[=:]\s*["']?[A-Za-z0-9_-]{25,}'''),
+    "google_key": re.compile(r"GOCSPX-[A-Za-z0-9_-]{24,}|AIza[A-Za-z0-9_-]{35}|ya29\.[A-Za-z0-9_-]{30,}"),
+    # Home networks and the addresses Tailscale gives out.
+    "private_network_address": re.compile(r"\b(?:192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}"
+                                          r"|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}|fd7a:115c:[0-9a-f:]+)\b"),
     "private_windows_path": re.compile(r"(?i)[a-z]:[\\/]+Users[\\/]+[^\\/\s]+"),
 }
 
@@ -124,6 +128,8 @@ GITIGNORE = """# Private configuration and runtime data must stay outside versio
 **/*.log
 **/*.db
 **/*.sqlite*
+**/*-zugang.json*
+**/.zugang-*
 **/*.db-wal
 **/*.db-shm
 **/*.pid
@@ -216,12 +222,20 @@ def sanitized_config(path):
     return json_bytes(config)
 
 
+def local_handles(config):
+    """Account names of the real streamer, read from the private configuration. Written here they would be public."""
+    values = [config.get("creator_name")] + [s.get("account") for s in config.get("sources") or [] if isinstance(s, dict)]
+    values += [re.split(r"[?#]", str(link).split("://")[-1])[0].rstrip("/").partition("/")[2].split("/")[-1] for link in (config.get("links") or {}).values() if link]
+    names = {str(value).strip().lstrip("@") for value in values if value}
+    return sorted((n for n in names if len(n) >= 4 and n.casefold() != "mittelkap"), key=len, reverse=True)
+
+
 def sanitized_catalog(path):
     data = json.loads(path.read_text(encoding="utf-8"))
     # Samples are illustrative; retain no creator handles from the local deployment.
-    text = json.dumps(data, ensure_ascii=False)
-    for handle in ("KingisdaYT", "kingisdayt", "kingisda", "mittelkap7"):
-        text = text.replace(handle, "beispielcreator")
+    text, config = json.dumps(data, ensure_ascii=False), path.parent.parent / "config.json"
+    for handle in local_handles(json.loads(config.read_text(encoding="utf-8"))) if config.is_file() else ():
+        text = re.sub(r"(?<!\w)" + re.escape(handle) + r"(?!\w)", "beispielcreator", text, flags=re.IGNORECASE)
     return json_bytes(json.loads(text))
 
 
@@ -302,10 +316,10 @@ def scan(plan):
         parts = Path(name).parts
         if parts[0] not in AREAS and name not in ROOT_FILES:
             blocked.append(name)
-        if any(part.lower() in {"data", "logs", "private", "privat", "secrets", "references", "__pycache__", ".venv", "tests"} for part in parts):
+        if any(part.lower() in {"data", "logs", "private", "privat", "secrets", "references", "__pycache__", ".venv"} for part in parts):
             blocked.append(name)
         leaf = Path(name).name.lower()
-        if Path(name).suffix.lower() in {".db", ".sqlite", ".sqlite3", ".log", ".zip", ".env"} or leaf in {".env", "config.local.json"} or (leaf.startswith(".env.") and not leaf.endswith(".example")):
+        if Path(name).suffix.lower() in {".db", ".sqlite", ".sqlite3", ".log", ".zip", ".env"} or leaf in {".env", "config.local.json"} or leaf.endswith("zugang.json") or (leaf.startswith(".env.") and not leaf.endswith(".example")):
             blocked.append(name)
         if not is_text_file(name):
             continue
@@ -318,7 +332,9 @@ def scan(plan):
                 owner_locations.append({"path": name, "line": number})
             # Snowflake-shaped constants are reviewed separately; never print their values.
             for value in re.findall(r"(?<![A-Za-z0-9])\d{17,20}(?![A-Za-z0-9])", line):
-                if value not in {PROTECTED_ID, "123456789012345678", "100000000000000000", "1000000000000000000", "18446744073709551615"}:
+                # Seven equal digits in a row mark an invented example id; real ones do not look like that.
+                invented = re.search(r"(\d)\1{6}", value) or value in {"123456789012345678", "18446744073709551615"}
+                if value != PROTECTED_ID and not invented:
                     snowflakes.append({"path": name, "line": number})
     return {"format": 1, "files_checked": len(plan), "private_files_read": False,
             "scope": "Allowlist; bereinigte Konfiguration; Pfad- und Textmusterprüfung. Kein Vergleich mit privaten Zugangsdaten.",

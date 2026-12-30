@@ -1,5 +1,13 @@
 # Webseite
 
-`server.py` stellt das private API-Backend und die Oberfläche unter `static/` bereit. Der reguläre Start erfolgt zusammen mit Jarvis über `python start.py --services jarvis` im Repository-Stamm. Beide Bot-Profile teilen das private Control-Verzeichnis.
+`server.py` stellt das private API-Backend und die Oberfläche unter `static/` bereit. Der reguläre Start erfolgt über `python start.py --services zentrale` im Repository-Stamm, zusammen mit dem Chat-Bot und ohne die Discord-Bots. Alle Profile teilen das private Control-Verzeichnis.
 
-Die Oberfläche kann alternativ statisch gehostet werden, wenn derselbe Ursprung `/api/` an dieses Backend weiterleitet. `DASHBOARD_PUBLIC_URL`, Host/Origin und HTTPS entsprechend der [Repository-Anleitung](../README.md) konfigurieren. API-Schlüssel oder Bot-Tokens gehören niemals in JavaScript oder statische Dateien.
+| Datei | Aufgabe |
+| --- | --- |
+| `offline_state.py` | Letzter bekannter Stand oder Beispiel-Server, wenn ein Bot aus ist |
+| `social_api.py` | Schnittstelle für den Bereich Social Media |
+| `helper_api.py` | Optionale KI-Antworten für den Helfer über ein eigenes Ollama |
+| `public/` | Quelle der Oberfläche und Website-Ordner für WebHafen |
+| `static/` | Automatische Kopie für das Backend, nicht von Hand ändern |
+
+Die Oberfläche kann statisch gehostet werden, wenn derselbe Ursprung `/api/` an dieses Backend weiterleitet. `DASHBOARD_PUBLIC_URL`, Host/Origin und HTTPS entsprechend der [Repository-Anleitung](../README.md) konfigurieren. Spracheingabe funktioniert im Browser nur über HTTPS. API-Schlüssel oder Bot-Tokens gehören niemals in JavaScript oder statische Dateien.

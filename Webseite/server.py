@@ -10,6 +10,7 @@ import json
 import os
 import re
 import secrets
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -19,20 +20,30 @@ import uuid
 from aiohttp import web
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT.parent / "Chatbot"))
 sys.path.insert(0, str(ROOT.parent / "Jarvis"))
 from botapp.control_bus import ControlBus, control_path
 from botapp.instance import InstanceLock
 from botapp.runtime import read_state, write_state
 from botapp.dashboard_auth import (OWNER_ACCOUNT_ID, AuthorizationError, hash_password, password_record, password_matches,
     public_user, catalog, has, require, authorize_action, filter_snapshots, is_user_manager, management_capabilities)
+import helper_api
+import offline_state
+import sicherung
+import social_api
 
 COOKIE = "mittelkap_session"
 SESSION_SECONDS = 8 * 60 * 60
+BODY_LIMIT, MAX_DEPTH, MAX_WAITING = 256 * 1024, 20, 200
+UNREADABLE = "Die Anfrage konnte nicht gelesen werden. Bitte lade die Seite neu."
+ATTEMPTS, ATTEMPTS_TOGETHER, ATTEMPT_SECONDS = 5, 40, 300
+NOBODY = password_record(secrets.token_urlsafe(32))  # Checked for unknown names, see login().
 
 
 def session(request):
     raw = request.cookies.get(COOKIE, "")
-    digest = hashlib.sha256(raw.encode()).hexdigest()
+    digest = hashlib.sha256(raw.encode("utf-8", "replace")).hexdigest()
     bus = request.app["bus"]
     row = bus.db.execute("SELECT * FROM dashboard_sessions WHERE id=? AND expires>?", (digest, time.time())).fetchone()
     if not row:
@@ -46,41 +57,67 @@ def session(request):
 def current_user(request):
     auth = session(request)
     if not auth:
-        raise AuthorizationError("Bitte erneut anmelden.")
+        raise AuthorizationError("Bitte melde dich neu an.")
     return auth["user"]
 
 
 def account_manager(request):
     user = current_user(request)
     if not is_user_manager(user):
-        raise AuthorizationError("Dir wurde keine Webkonto-Verwaltung freigegeben.")
+        raise AuthorizationError("Du darfst keine Webkonten verwalten.")
     return user
 
 
-@web.middleware
-async def guard(request, handler):
+def same(given, expected):
+    """Compare a secret without revealing how much of it is right. Works with umlauts, too."""
+    return hmac.compare_digest(str(given or "").encode("utf-8", "replace"), expected.encode("utf-8"))
+
+
+def readable(exc):
+    """Python's own messages are English and help nobody. People only see our sentences."""
+    text = str(exc)
+    if re.search(r"'[{}]'|conversion specifier", text):
+        return "Eine geschweifte Klammer passt nicht. Schreib Platzhalter genau so: {name}"
+    if isinstance(exc, (KeyError, TypeError, UnicodeError, json.JSONDecodeError)) or re.match("invalid literal|netloc |Invalid IPv6|Port ", text):
+        return offline_state.INPUT_ERROR
+    return text[:400] or offline_state.INPUT_ERROR
+
+
+async def checked(request, handler):
     # Reject foreign Host/Origin values (including DNS rebinding), even on localhost.
-    valid_hosts = request.app['hosts']
-    if request.host not in valid_hosts:
-        return web.json_response({"error": "Diese Adresse ist für das lokale Dashboard nicht freigegeben."}, status=403)
+    if request.host not in request.app['hosts']:
+        return web.json_response({"error": "Diese Adresse ist für die Website nicht freigegeben."}, status=403)
+    # No file here has such a name. The system refuses it only after the guard, and each try leaves a page of errors in the log.
+    if len(request.rel_url.raw_path) > 250 or "\0" in request.path:
+        return web.json_response({"error": "Diese Seite gibt es nicht."}, status=404)
     if request.method not in {"GET", "HEAD"}:
         if request.headers.get("Origin") not in request.app['origins']:
-            return web.json_response({"error": "Ungültiger Anfrageursprung."}, status=403)
+            return web.json_response({"error": "Diese Anfrage kam von einer fremden Adresse. Bitte öffne die Website neu."}, status=403)
         if request.content_type != "application/json":
-            return web.json_response({"error": "JSON-Anfrage erforderlich."}, status=415)
+            return web.json_response({"error": UNREADABLE}, status=415)
     public = {"/api/auth", "/api/login", "/api/setup"}
     if request.path.startswith("/api/") and request.path not in public:
         auth = session(request)
         if not auth:
-            return web.json_response({"error": "Bitte zuerst anmelden."}, status=401)
-        if request.method not in {"GET", "HEAD"} and not hmac.compare_digest(request.headers.get("X-CSRF-Token", ""), auth["csrf"]):
-            return web.json_response({"error": "Sitzung ungültig. Bitte Seite neu laden."}, status=403)
+            return web.json_response({"error": "Bitte melde dich zuerst an."}, status=401)
+        if request.method not in {"GET", "HEAD"} and not same(request.headers.get("X-CSRF-Token"), auth["csrf"]):
+            return web.json_response({"error": "Deine Anmeldung gilt nicht mehr. Bitte lade die Seite neu."}, status=403)
+    return await handler(request)
+
+
+@web.middleware
+async def guard(request, handler):
     try:
-        response = await handler(request)
+        response = await checked(request, handler)
     except AuthorizationError as exc:
         response = web.json_response({"error": str(exc)}, status=403)
-    except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
-        response = web.json_response({"error": str(exc)[:400] or "Eingabe prüfen."}, status=400)
+    except web.HTTPRequestEntityTooLarge:
+        response = web.json_response({"error": "Das ist zu viel Text auf einmal. Bitte kürzen."}, status=413)
+    except sqlite3.OperationalError as exc:
+        print(f"Speicher nicht erreichbar ({type(exc).__name__}).", flush=True)
+        response = web.json_response({"error": "Der Speicher ist gerade beschäftigt. Bitte versuch es gleich noch einmal."}, status=503)
+    except (ValueError, KeyError, TypeError) as exc:
+        response = web.json_response({"error": readable(exc)}, status=400)
     response.headers.update({"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
         "Referrer-Policy": "no-referrer", "Cache-Control": "no-store",
         "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"})
@@ -88,9 +125,18 @@ async def guard(request, handler):
 
 
 async def json_object(request):
-    data = await request.json()
-    if not isinstance(data, dict):
-        raise ValueError("Die Anfrage muss ein JSON-Objekt enthalten.")
+    """A JSON object that everyone can read again later. Broken characters would stop the reports of the bot;
+    endless numbers and endless nesting would break the page for everybody who sees them."""
+    try:
+        data = json.loads((await request.read()).decode("utf-8"))
+        json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except (ValueError, RecursionError):
+        raise ValueError(UNREADABLE) from None
+    level = [data]
+    for _ in range(MAX_DEPTH):
+        level = [item for value in level if isinstance(value, (dict, list)) for item in (value.values() if isinstance(value, dict) else value)]
+    if level or not isinstance(data, dict):
+        raise ValueError(UNREADABLE)
     return data
 
 
@@ -116,42 +162,66 @@ def logged_in(request, identity=OWNER_ACCOUNT_ID):
     return response
 
 
+def reserve_attempt(bus, address, group=None):
+    """Counts a password before it is checked, so that many at once do not slip through. None: too many already."""
+    now = time.time()
+    with bus.db:
+        bus.db.execute('BEGIN IMMEDIATE')
+        bus.db.execute("DELETE FROM dashboard_attempts WHERE created<?", (now-ATTEMPT_SECONDS,))
+        if bus.db.execute("SELECT COUNT(*) FROM dashboard_attempts WHERE address=?", (address,)).fetchone()[0] >= ATTEMPTS:
+            return None
+        if group and bus.db.execute("SELECT COUNT(*) FROM dashboard_attempts WHERE substr(address,1,?)=?", (len(group), group)).fetchone()[0] >= ATTEMPTS_TOGETHER:
+            return None
+        return bus.db.execute('INSERT INTO dashboard_attempts VALUES (?,?)', (address, now)).lastrowid
+
+
+def forget_attempt(bus, attempt):
+    """Only this one. Otherwise people could use their own login to guess Basti's password without end."""
+    with bus.db:
+        bus.db.execute("DELETE FROM dashboard_attempts WHERE rowid=?", (attempt,))
+
+
+def too_many_attempts():
+    return web.json_response({"error": "Das waren zu viele Versuche. Bitte warte fünf Minuten."}, status=429)
+
+
 async def setup(request):
     data = await json_object(request)
+    # Before the slow password work: this address is open to everybody.
+    if request.app["bus"].auth.get(OWNER_ACCOUNT_ID):
+        return web.json_response({"error": "Das Passwort gibt es schon. Bitte melde dich an."}, status=409)
     setup_key = request.app['setup_key']
     if setup_key:
-        if not hmac.compare_digest(str(data.get('setup_key') or ''), setup_key):
-            return web.json_response({'error': 'Einrichtungsschlüssel stimmt nicht. Siehe private Dashboard-Konfiguration auf deinem Server.'}, status=403)
+        if not same(str(data.get('setup_key') or '').strip(), setup_key):
+            return web.json_response({'error': 'Der Einrichtungsschlüssel stimmt nicht. Er steht auf deinem Server unter DASHBOARD_SETUP_KEY.'}, status=403)
     elif request.remote not in {"127.0.0.1", "::1"}:
-        return web.json_response({'error': 'Für die Ersteinrichtung auf dem Server DASHBOARD_SETUP_KEY hinterlegen.'}, status=403)
+        return web.json_response({'error': 'Für die erste Einrichtung muss auf dem Server DASHBOARD_SETUP_KEY gesetzt sein.'}, status=403)
     record = await asyncio.to_thread(password_record, data["password"])
     bus = request.app["bus"]
     if not bus.auth.setup_owner(record):
-        return web.json_response({"error": "Passwort ist bereits eingerichtet. Bitte anmelden."}, status=409)
+        return web.json_response({"error": "Das Passwort gibt es schon. Bitte melde dich an."}, status=409)
     return logged_in(request)
 
 
 async def login(request):
     bus = request.app["bus"]
-    address = request.remote or "local"
-    now = time.time()
-    with bus.db:
-        bus.db.execute('BEGIN IMMEDIATE')
-        bus.db.execute("DELETE FROM dashboard_attempts WHERE created<?", (now-300,))
-        attempts = bus.db.execute("SELECT COUNT(*) FROM dashboard_attempts WHERE address=?", (address,)).fetchone()[0]
-        if attempts >= 5:
-            return web.json_response({"error": "Zu viele Anmeldeversuche. Bitte fünf Minuten warten."}, status=429)
-        bus.db.execute('INSERT INTO dashboard_attempts VALUES (?,?)', (address, now))
     data = await json_object(request)
+    # Behind the web host everybody has the same address. Counting per name keeps one person's typing
+    # mistakes from locking out everyone else; the higher total still stops guessing across names.
+    source = (request.remote or "local") + "|"
+    attempt = reserve_attempt(bus, source + str(data.get("username", "basti")).strip().casefold()[:40], source)
+    if attempt is None:
+        return too_many_attempts()
     user = bus.auth.by_username(data.get("username", "basti"))
-    # The same response covers unknown, disabled and incorrect-password accounts.
-    if not user or not user["enabled"] or not await asyncio.to_thread(password_matches, data.get("password"), user["password"]):
-        return web.json_response({"error": "Benutzername oder Passwort stimmt nicht, oder das Konto ist gesperrt."}, status=401)
+    known = bool(user and user["enabled"])
+    # The same response covers unknown, disabled and incorrect-password accounts, and it takes equally long.
+    right = await asyncio.to_thread(password_matches, data.get("password"), user["password"] if known else NOBODY)
+    if not known or not right:
+        return web.json_response({"error": "Der Name oder das Passwort stimmt nicht. Vielleicht ist das Konto auch gesperrt."}, status=401)
     latest = bus.auth.get(user["id"])
     if not latest or not latest["enabled"] or latest["auth_version"] != user["auth_version"]:
-        return web.json_response({"error": "Das Konto wurde während der Anmeldung geändert. Bitte erneut anmelden."}, status=401)
-    with bus.db:
-        bus.db.execute("DELETE FROM dashboard_attempts WHERE address=?", (address,))
+        return web.json_response({"error": "Das Konto wurde während der Anmeldung geändert. Bitte melde dich neu an."}, status=401)
+    forget_attempt(bus, attempt)
     bus.auth.audit(user, "login", user["id"])
     return logged_in(request, user["id"])
 
@@ -171,11 +241,16 @@ async def password_change(request):
     data = await json_object(request)
     if set(data) - {"current_password", "password"}:
         raise ValueError("Hier kann nur das eigene Passwort geändert werden.")
+    # Somebody at an unlocked phone must not be able to guess the password here without end.
+    attempt = reserve_attempt(bus, "konto|" + user["id"])
+    if attempt is None:
+        return too_many_attempts()
     if not await asyncio.to_thread(password_matches, data.get("current_password"), user["password"]):
-        return web.json_response({"error": "Aktuelles Passwort stimmt nicht."}, status=403)
+        return web.json_response({"error": "Dein jetziges Passwort stimmt nicht."}, status=403)
+    forget_attempt(bus, attempt)
     record = await asyncio.to_thread(password_record, data["password"])
     if current_user(request)["auth_version"] != user["auth_version"]:
-        raise AuthorizationError("Das Konto wurde inzwischen geändert. Bitte erneut anmelden.")
+        raise AuthorizationError("Das Konto wurde inzwischen geändert. Bitte melde dich neu an.")
     bus.auth.change_password(user["id"], record)
     return logged_in(request, user["id"])
 
@@ -217,27 +292,43 @@ async def preferences_update(request):
 async def card_preview(request):
     user = current_user(request)
     if not (has(user, "edit.embeds") or has(user, "send.messages")):
-        raise AuthorizationError("Für die Kartenvorschau fehlt das Gestaltungs- oder Versandrecht.")
+        raise AuthorizationError("Für die Kartenvorschau fehlt dir das Recht.")
     data = await json_object(request)
     if data.get("kind") not in {"welcome", "farewell", "birthday"}:
-        raise ValueError("Vorschau ist für Willkommen, Abschied und Geburtstag verfügbar.")
+        raise ValueError("Eine Vorschau gibt es nur für Willkommen, Abschied und Geburtstag.")
     for key, limit in (("name", 100), ("server", 100), ("title", 256)):
         if key == "title" and data.get(key) is None:
             continue  # null deliberately selects the renderer's standard heading.
         if key in data and (not isinstance(data[key], str) or len(data[key]) > limit):
-            raise ValueError("Vorschautext ist zu lang oder ungültig.")
+            raise ValueError("Der Text für die Vorschau ist zu lang.")
     from botapp.image_cards import render_card
     content = await asyncio.to_thread(render_card, data["kind"], name=data.get("name", "Beispielmitglied"),
         server=data.get("server", "MittelKings Universe"), title=data.get("title"), style=data.get("style", data.get("image_style")), sample_avatar=True)
     return web.Response(body=content, content_type="image/png")
 
 
+def just_applied(bus, report):
+    """Changes the bot took over after its last report. Without them the page would show the old state for some seconds, and the next save would undo them."""
+    # The goodbye of a bot is newer than the settings in it. Those come from the last report, five seconds earlier at most.
+    since = report["updated"] - (0 if report.get("online") else 10)
+    rows = bus.db.execute("SELECT guild,payload FROM dashboard_actions WHERE bot=? AND kind='settings' AND (status='running' OR status='done' AND updated>=?) ORDER BY rowid",
+                          (report["bot"], since))
+    return [(row["guild"], json.loads(row["payload"])["patch"]) for row in rows]
+
+
+def known_bots(bus):
+    """Live, last known or example data: the site never depends on a running bot."""
+    reports = bus.snapshots()
+    for report in reports:
+        changes = just_applied(bus, report)
+        if changes:
+            report["guilds"] = [offline_state.with_waiting(guild, changes) for guild in report.get("guilds", [])]
+    return offline_state.complete(reports, time.time(), {bot: bus.waiting_settings(bot) for bot in offline_state.BOTS})
+
+
 async def state(request):
-    snapshots = filter_snapshots(request.app["bus"].snapshots(), current_user(request))
-    for bot in snapshots:
-        if time.time() - bot["updated"] > 15:
-            bot["online"] = False
-    return web.json_response({"bots": snapshots, "time": time.time(), "version": "3.0", "owner_id": "965593518745731152"})
+    snapshots = filter_snapshots(known_bots(request.app["bus"]), current_user(request))
+    return web.json_response({"bots": snapshots, "time": time.time(), "version": "5.0", "owner_id": "965593518745731152"})
 
 
 async def enqueue(request):
@@ -245,31 +336,38 @@ async def enqueue(request):
     bot, guild, kind = data["bot"], str(data["guild"]), data["kind"]
     payload, key = data.get("payload", {}), data.get("request_key", "")
     if bot not in {"jarvis", "ultron"} or not guild.isdecimal() or not isinstance(payload, dict):
-        raise ValueError("Bot und Server prüfen.")
+        raise ValueError("Bitte wähle zuerst einen Bot und einen Server aus.")
     if kind not in {"settings", "sync", "scan", "moderation", "send_embed", "xp"}:
         raise ValueError("Unbekannte Funktion.")
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,100}", key):
-        raise ValueError("Anfragekennung fehlt.")
-    snapshots = request.app["bus"].snapshots()
-    target = next((b for b in snapshots if b["bot"] == bot), None)
-    if not target or not target.get("online") or time.time() - target["updated"] > 15:
-        raise ValueError("Dieser Bot ist nicht online. Bitte zuerst den Bot starten.")
-    if not any(str(g["id"]) == guild for g in target.get("guilds", [])):
+        raise ValueError(UNREADABLE)
+    target = next(b for b in known_bots(request.app["bus"]) if b["bot"] == bot)
+    place = next((g for g in target["guilds"] if str(g["id"]) == guild), None)
+    if place and place.get("example"):
+        raise ValueError(f"Das ist nur ein Beispiel-Server zum Anschauen. Sobald {target['name']} einmal läuft, siehst du hier deinen echten Server.")
+    # Settings may wait for the bot. Moderation and messages are never carried out later.
+    if not target["online"] and (kind != "settings" or not place):
+        raise ValueError(f"{target['name']} ist gerade aus. Dafür muss er laufen.")
+    if not place:
         raise ValueError("Dieser Server ist nicht verfügbar.")
     if kind == "settings" and not isinstance(payload.get("patch"), dict):
         raise ValueError("Einstellungen fehlen.")
     if kind in {"moderation", "send_embed", "xp"} and payload.get("confirm") is not True:
-        raise ValueError("Bitte die Aktion zuerst prüfen und bestätigen.")
+        raise ValueError("Bitte bestätige zuerst, dass du das wirklich willst.")
     user = current_user(request)
     authorize_action(user, kind, payload)
+    if kind == "settings":
+        if target["waiting"] >= MAX_WAITING:
+            raise ValueError(f"Es warten schon sehr viele Änderungen auf {target['name']}. Er muss sie zuerst übernehmen.")
+        offline_state.check_settings(bot, place, payload["patch"])
     identity = request.app["bus"].enqueue(bot, guild, kind, payload, key, actor_id=user["id"], actor_version=user["auth_version"])
-    return web.json_response({"id": identity, "status": "pending"}, status=202)
+    return web.json_response({"id": identity, "status": "pending", "waiting": not target["online"]}, status=202)
 
 
 async def action(request):
     result = request.app["bus"].action(request.match_info["identity"])
     if not result:
-        raise web.HTTPNotFound()
+        return web.json_response({"error": "Dieser Auftrag wurde nicht gefunden."}, status=404)
     user = current_user(request)
     if not user["is_owner"] and result["actor_id"] != user["id"]:
         raise AuthorizationError("Dieser Auftrag gehört einem anderen Webkonto.")
@@ -290,6 +388,7 @@ async def service_worker(request):
 
 
 async def close(app):
+    app["social"].close()
     app["bus"].close()
 
 
@@ -317,14 +416,14 @@ async def process_control(app):
 
 
 def create_app(path=None, port=8765, public_url=None, setup_key=None, additional_urls=None):
-    app = web.Application(middlewares=[guard], client_max_size=256*1024)
+    app = web.Application(middlewares=[guard], client_max_size=BODY_LIMIT)
     app["bus"], app["port"] = ControlBus(path), port
     public_url = public_url or os.environ.get('DASHBOARD_PUBLIC_URL', f'http://127.0.0.1:{port}')
     origin = urlsplit(public_url)
     if origin.scheme not in {'http', 'https'} or not origin.hostname or origin.path not in {'','/'} or origin.query or origin.fragment or origin.username or origin.password:
         raise ValueError('DASHBOARD_PUBLIC_URL braucht eine vollständige Basisadresse ohne Pfad, zum Beispiel https://bots.example.com')
-    app['hosts'] = {origin.netloc}
-    app['origins'] = {f'{origin.scheme}://{origin.netloc}'}
+    app['hosts'] = {origin.netloc.lower()}  # Browsers always send lower case.
+    app['origins'] = {f'{origin.scheme}://{origin.netloc.lower()}'}
     app['secure'] = origin.scheme == 'https'
     if origin.hostname in {'127.0.0.1','localhost'}:
         app['hosts'].update({f'127.0.0.1:{port}',f'localhost:{port}'})
@@ -336,9 +435,9 @@ def create_app(path=None, port=8765, public_url=None, setup_key=None, additional
         extra = urlsplit(value.strip())
         if extra.scheme not in {'http', 'https'} or not extra.hostname or '*' in extra.netloc or extra.path not in {'', '/'} or extra.query or extra.fragment or extra.username or extra.password:
             raise ValueError('DASHBOARD_ADDITIONAL_URLS braucht vollständige Basisadressen ohne Pfad, durch Komma getrennt.')
-        app['hosts'].add(extra.netloc)
-        app['origins'].add(f'{extra.scheme}://{extra.netloc}')
-    app['setup_key'] = setup_key if setup_key is not None else os.environ.get('DASHBOARD_SETUP_KEY','')
+        app['hosts'].add(extra.netloc.lower())
+        app['origins'].add(f'{extra.scheme}://{extra.netloc.lower()}')
+    app['setup_key'] = (setup_key if setup_key is not None else os.environ.get('DASHBOARD_SETUP_KEY', '')).strip()
     app.router.add_get("/", index)
     app.router.add_get("/sw.js", service_worker)
     app.router.add_get("/api/auth", auth_info)
@@ -354,6 +453,10 @@ def create_app(path=None, port=8765, public_url=None, setup_key=None, additional
     app.router.add_get("/api/state", state)
     app.router.add_post("/api/actions", enqueue)
     app.router.add_get("/api/actions/{identity}", action)
+    social_api.setup(app, path)
+    if path is None:
+        sicherung.setup(app, control_path().parent)
+    helper_api.setup(app)
     app.router.add_static("/static/", ROOT / "static", show_index=False)
     app.on_cleanup.append(close)
     return app

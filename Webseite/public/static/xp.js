@@ -1,35 +1,118 @@
-/* XP commands are checked again by the HTTP service and the executing bot. */
-pages.xp=['✦','XP & Events','AKTIVITÄT BELOHNEN','Ein Extra für deine Community.','XP gezielt vergeben und zeitlich begrenzte Events planen.'];
-pagePermissions.xp=['manage.xp'];
+/* XP & Events: Punkte vergeben und Doppel-XP. Server und Bot prüfen jeden Auftrag noch einmal. */
+(function(){
+'use strict';
+const {auswahlFeld,leute}=enhanceIdPickers.teile;
+let reiter='punkte';
+const jetzt=()=>Date.now()/1000;
+const wann=s=>{const d=new Date(s*1000),tag=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime(),weit=Math.round((tag(d)-tag(new Date()))/864e5),uhr=d.toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'});return `${weit===0?'heute':weit===1?'morgen':weit===-1?'gestern':d.toLocaleDateString('de-AT',{weekday:'short',day:'numeric',month:'numeric',...(Math.abs(weit)>300?{year:'numeric'}:{})})} um ${uhr}`;};
+const dauer=s=>{const m=Math.round(s/60);if(m<60)return m===1?'1 Minute':`${m} Minuten`;const h=Math.round(m/60);if(h<48)return h===1?'1 Stunde':`${number(h)} Stunden`;const t=Math.round(h/24);return `${number(t)} Tage`;};
+const malText=f=>f===2?'doppelt so viele Punkte':f===3?'dreimal so viele Punkte':`${number(f)}-mal so viele Punkte`;
+const aufzaehlen=a=>a.length<2?a[0]||'':a.slice(0,-1).join(', ')+' und '+a.at(-1);
+const PFEIL=svgIcon('<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>'),BLITZ=svgIcon('<path d="M13 3 5 13.5h6L10 21l8.5-11H12z"/>');
+const stuecke=(name,liste,an,titel)=>`<div class="feld"><div class="feld-kopf"><span class="feld-name" id="xp-${name}">${esc(titel)}</span></div><div class="ds-stuecke" role="radiogroup" aria-labelledby="xp-${name}">${liste.map(([v,l])=>`<label class="ds-stueck"><input type="radio" name="${name}" value="${esc(v)}" ${String(v)===String(an)?'checked':''}><span>${esc(l)}</span></label>`).join('')}</div></div>`;
+
 function xpPage(){
+ // Punkte zählt nur Jarvis. Diese Seite hat keine Bot-Auswahl, deshalb wird hier still umgeschaltet.
  if(bot!=='jarvis'){
-  $('#content').innerHTML=empty('XP werden von Jarvis verwaltet.','Jarvis erfasst die Aktivität und erstellt die Rangkarte. Ultron hat keinen zweiten XP-Stand. Wähle hier Jarvis, um den Stand dieses Servers zu verwalten.')+'<button id="xp-jarvis" class="primary">Zu Jarvis wechseln</button>';
-  $('#xp-jarvis').onclick=()=>pickBot('jarvis');return;
+  // Ist Jarvis hier nicht dabei, würde render() sofort zurück zu Ultron springen und dann wieder hierher.
+  if(!data.bots.find(b=>b.bot==='jarvis')?.guilds?.some(x=>String(x.id)===guildId)){$('#content').innerHTML=`<div class="panel">${leer('Hier fehlt Jarvis','Punkte zählt nur Jarvis. Er ist auf diesem Server noch nicht dabei oder war noch nie an.',{pose:'denken'})}</div>`;return;}
+  bot='jarvis';render();return;
  }
- const state=guild().xp_admin||{}, members=(guild().members||[]).filter(m=>!m.bot), roles=guild().roles||[];
- const date=v=>new Date(v*1000).toLocaleString('de-AT');
- $('#content').innerHTML=`<section class="help-box"><strong>Ein Server. Ein Aktivitätsstand.</strong> Manuelle Änderungen wirken sofort auf Rang und Stufe. Ein Booster erhöht künftig verdiente Text-, Sprachchat- und Sprachnachrichten-XP. Bereits verdiente und manuell vergebene XP werden nicht multipliziert.</section>
- <form id="xp-form" class="panel"><div class="section-title"><h2>XP vergeben oder ein Event planen</h2><span class="stamp">JARVIS</span></div>
- <div class="grid-2"><label>Was möchtest du tun?<select name="operation"><option value="add">XP hinzufügen</option><option value="remove">XP abziehen</option><option value="set">XP-Gesamtstand setzen</option><option value="boost">Zeitlich begrenzten XP-Booster erstellen</option></select></label><label>Für wen gilt die Änderung?<select name="scope"><option value="members">Bestimmte Mitglieder</option><option value="roles">Alle Mitglieder bestimmter Rollen</option><option value="all">Alle menschlichen Mitglieder des Servers</option></select></label></div>
- <div id="xp-picker"><label>Auswahl durchsuchen<input name="search" type="search" placeholder="Name oder Discord-ID"></label><p class="small">Mehrere Einträge anklicken. Eine Suche verändert deine Auswahl nicht.</p><div id="xp-options" class="xp-options"></div></div><p id="xp-audience" class="read-note" aria-live="polite"></p>
- <label id="xp-amount">XP pro Mitglied<input name="amount" type="number" min="0" max="1000000000" step="1" value="100" required></label>
- <div id="xp-boost-fields" hidden><div class="grid-2"><label>Eventname<input name="event_name" maxlength="80" placeholder="Community-Wochenende"></label><label>XP-Faktor<input name="factor" type="number" min="1.1" max="10" step="0.1" value="2"></label><label>Startzeit<input name="starts" type="datetime-local"><small>Leer = sofort. Die angezeigte Zeit ist die lokale Zeit deines Browsers.</small></label><label>Dauer in Stunden<input name="hours" type="number" min="0.1" max="8784" step="0.1" value="24"></label></div><p>Mehrere passende Booster werden nicht miteinander multipliziert. Es gilt der höchste aktive Faktor. Nach Ablauf gilt wieder der normale XP-Satz.</p></div>
- <label>Begründung<textarea name="reason" minlength="3" maxlength="300" required placeholder="Zum Beispiel: Belohnung für das Community-Event am Samstag"></textarea></label><button class="primary">Auswahl prüfen und bestätigen</button><p class="small">Bots werden ausgeschlossen. Beim Abziehen fällt kein XP-Stand unter 0. Bereits vergebene Levelrollen werden nicht automatisch entfernt. Neue erreichte Rollen werden geprüft.</p></form>
- <section class="panel"><h2>Booster & geplante Events</h2><p>Aktive und geplante Booster bleiben nach einem Neustart gespeichert. Angezeigt werden die letzten 100 Einträge, aktive und geplante zuerst.</p><div class="xp-events">${(state.boosts||[]).map(b=>{const status=b.cancelled?'Beendet':Date.now()/1000>=b.ends?'Abgelaufen':Date.now()/1000<b.starts?'Geplant':'Aktiv';return `<article class="xp-event"><div><strong>${esc(b.name)}</strong><span class="stamp">${esc(status)} · ${number(b.factor)}×</span></div><p>${esc(date(b.starts))} → ${esc(date(b.ends))}</p><p>${b.scope==='all'?'Gesamter Server':b.targets.map(id=>entity(id,b.scope==='roles'?'role':'member')).join(' ')}</p><small>${esc(b.reason)} · ${esc(b.actor)}</small>${!b.cancelled&&Date.now()/1000<b.ends?`<button type="button" class="quiet" data-cancel-boost="${esc(b.id)}">Booster beenden</button>`:''}</article>`;}).join('')||'<p class="muted">Noch keine Booster. Erstelle oben dein erstes Event.</p>'}</div></section>
- <section class="panel"><h2>Verlauf manueller XP-Änderungen</h2><p>Die letzten 30 Aufträge. Pro Auftrag werden bis zu 20 geänderte Mitglieder hier aufgeklappt; der vollständige Verlauf bleibt in der Bot-Datenbank erhalten.</p>${(state.adjustments||[]).map(a=>`<details class="xp-event"><summary>${esc(date(a.created))} · ${esc({add:'Hinzugefügt',remove:'Abgezogen',set:'Gesetzt'}[a.operation])} · ${number(a.count)} Mitglieder · insgesamt ${a.delta>=0?'+':''}${number(a.delta)} XP</summary><p>${esc(a.reason)} · ${esc(a.actor)}</p>${a.changes.map(c=>`<div class="entity-row">${identity(c.name,c.id)}<span>${number(c.before)} → ${number(c.after)} XP</span></div>`).join('')}</details>`).join('')||'<p class="muted">Noch keine manuellen XP-Änderungen.</p>'}</section>`;
- const f=$('#xp-form'), selected=new Set();
- function audience(){const scope=f.elements.scope.value;return members.filter(m=>scope==='all'||scope==='members'&&selected.has(String(m.id))||scope==='roles'&&(m.role_ids||[]).some(id=>selected.has(String(id))));}
- function describe(){const count=audience().length;$('#xp-audience').textContent=`Aktuelle Auswahl: ${number(count)} menschliche Mitglieder. ${f.elements.scope.value==='roles'?'Es genügt eine ausgewählte Rolle; jedes Mitglied zählt nur einmal. ':''}Die Auswahl wird bei Ausführung nochmals mit Discord geprüft.`;}
- function choices(){const scope=f.elements.scope.value,q=f.elements.search.value.toLocaleLowerCase('de');$('#xp-picker').hidden=scope==='all';const list=scope==='roles'?roles:members;$('#xp-options').innerHTML=list.filter(x=>(x.name+' '+x.id).toLocaleLowerCase('de').includes(q)).map(x=>`<div class="xp-option"><label><input type="checkbox" value="${esc(x.id)}" ${selected.has(String(x.id))?'checked':''}><span>${esc(x.name)}</span></label>${identity(x.name,x.id)}</div>`).join('')||'<p>Keine passenden Einträge.</p>';$$('input',$('#xp-options')).forEach(el=>el.onchange=()=>{el.checked?selected.add(el.value):selected.delete(el.value);describe();});describe();}
- f.elements.scope.onchange=()=>{selected.clear();f.elements.search.value='';choices();};f.elements.search.oninput=choices;
- f.elements.operation.onchange=()=>{const boost=f.elements.operation.value==='boost';$('#xp-amount').hidden=boost;f.elements.amount.required=!boost;$('#xp-boost-fields').hidden=!boost;f.elements.event_name.required=boost;f.elements.hours.required=boost;f.elements.factor.required=boost;};choices();
- bindForm('#xp-form',async(form,button)=>{
-  const op=form.elements.operation.value, scope=form.elements.scope.value,targets=[...selected],count=audience().length;
-  if(scope!=='all'&&!targets.length)throw Error('Bitte zuerst Mitglieder oder Rollen auswählen.');
-  if(!count&&op!=='boost')throw Error('Keine menschlichen Mitglieder ausgewählt.');
-  const payload={operation:op,scope,targets,reason:form.elements.reason.value.trim(),confirm:true};let summary='';
-  if(op==='boost'){const starts=form.elements.starts.value?new Date(form.elements.starts.value).getTime()/1000:Date.now()/1000;Object.assign(payload,{name:form.elements.event_name.value.trim(),factor:Number(form.elements.factor.value),starts,ends:starts+Number(form.elements.hours.value)*3600});summary=`${payload.factor}× XP vom ${date(payload.starts)} bis ${date(payload.ends)}. ${scope==='roles'?'Rollenmitgliedschaft wird bei jeder Gutschrift geprüft.':scope==='all'?'Gilt auch für während des Events neu beitretende Mitglieder.':''}`;}else{payload.amount=Number(form.elements.amount.value);summary=`${number(payload.amount)} XP pro Mitglied ${op==='add'?'hinzufügen':op==='remove'?'abziehen':'als neuen Gesamtstand setzen (überschreibt den alten Stand)'}.`;}
-  if(await ask('XP-Auftrag bestätigen',`${guild().name}: aktuell ${count} Mitglieder. ${summary}\nGrund: ${payload.reason}`,'Auftrag ausführen')){await action('xp',payload,button);render();}
- });
- $$('[data-cancel-boost]').forEach(b=>b.onclick=async()=>{try{if(await ask('Booster beenden?','Künftige Gutschriften verwenden diesen Booster nicht mehr. Bereits verdiente XP bleiben erhalten.','Booster beenden')){await action('xp',{operation:'cancel_boost',boost_id:b.dataset.cancelBoost,confirm:true},b);render();}}catch(e){toast(e.message,true);}});
+ const g=guild(),state=g.xp_admin||{},menschen=(g.members||[]).filter(m=>!m.bot),/* Solange der Bot die Liste noch einliest, stimmt die Zahl nicht. */vollstaendig=!(g.member_sync?.cached<g.member_sync?.expected),rollen=g.roles||[],an=!!currentBot().online;
+ const boosts=state.boosts||[],aktiv=boosts.filter(b=>!b.cancelled&&jetzt()<b.ends).sort((a,b)=>a.starts-b.starts),vorbei=boosts.filter(b=>!aktiv.includes(b)),aenderungen=state.adjustments||[];
+ const fuerWen=b=>b.scope==='all'?'alle':aufzaehlen(b.targets.slice(0,3).map(id=>(b.scope==='roles'?rollen:g.members||[]).find(x=>String(x.id)===String(id))?.name||'jemand, der nicht mehr da ist'))+(b.targets.length>3?` und ${b.targets.length-3} weitere`:'');
+ const wem=art=>`<div class="feld"><div class="feld-kopf"><span class="feld-name" id="wem-${art}">${art==='punkte'?'Wer?':'Für wen?'}</span></div><div class="ds-stuecke" role="radiogroup" aria-labelledby="wem-${art}">${(art==='punkte'?['members','roles','all']:['all','roles','members']).map(v=>[v,{members:'Bestimmte Leute',roles:'Eine Rolle',all:'Alle'}[v]]).map(([v,l])=>`<label class="ds-stueck"><input type="radio" name="scope" value="${v}" ${v===(art==='punkte'?'members':'all')?'checked':''}><span>${l}</span></label>`).join('')}</div><div data-wahl="members"></div><div data-wahl="roles"></div></div>`;
+ const abschluss=(id,text)=>`<aside class="ds-ergebnis"><h3>Das passiert</h3><p class="ds-satz" id="${id}" aria-live="polite"></p><button class="primary">${text}</button>${an?'':'<p class="ds-hinweis">Jarvis ist gerade aus. Punkte gehen erst, wenn er wieder läuft.</p>'}</aside>`;
+ $('#content').innerHTML=`${aktiv.length?`<section class="panel ds-events"><h2>${aktiv.some(b=>jetzt()>=b.starts)?'Läuft gerade':'Bald geht es los'}</h2><ul>${aktiv.map(b=>{const laeuft=jetzt()>=b.starts;return `<li>${`<span class="ds-kachel ${laeuft?'an':''}">${BLITZ}</span>`}<div><strong>${esc(b.name)}</strong><span>${laeuft?`Läuft noch ${esc(dauer(b.ends-jetzt()))}, bis ${esc(wann(b.ends))}.`:`Startet ${esc(wann(b.starts))} und endet ${esc(wann(b.ends))}.`} ${esc(malText(b.factor)[0].toUpperCase()+malText(b.factor).slice(1))} für ${esc(fuerWen(b))}.</span></div><button type="button" class="quiet" data-cancel-boost="${esc(b.id)}">Beenden</button></li>`;}).join('')}</ul></section>`:''}
+ <div class="ds-reiter" role="tablist" aria-label="Was möchtest du tun?">${[['punkte','Punkte vergeben','Jemandem Punkte geben oder wegnehmen.',PFEIL],['event','Doppel-XP starten','Eine Zeit lang gibt es mehr Punkte.',BLITZ]].map(([k,t,x,i])=>`<button type="button" role="tab" id="reiter-${k}" data-reiter="${k}" aria-controls="blatt-${k}"><span class="ds-kachel">${i}</span><span><strong>${t}</strong><small>${x}</small></span></button>`).join('')}</div>
+ <section class="panel" id="blatt-punkte" role="tabpanel" aria-labelledby="reiter-punkte"><form id="xp-form" class="ds-xp" novalidate><div class="ds-fragen">
+  ${stuecke('operation',[['add','Dazugeben'],['remove','Abziehen'],['set','Genau festlegen']],'add','Was möchtest du tun?')}
+  <div class="feld"><div class="feld-kopf"><label for="xp-amount">Wie viele Punkte?</label></div><div class="ds-schnell"><input id="xp-amount" name="amount" type="number" inputmode="numeric" min="0" max="1000000000" step="1" value="100">${[100,500,1000].map(n=>`<button type="button" class="ds-vorschlag" data-setze="amount" data-wert="${n}">${number(n)}</button>`).join('')}</div></div>
+  ${wem('punkte')}
+  <div class="feld"><div class="feld-kopf"><label for="xp-reason">Warum?</label></div><input id="xp-reason" name="reason" type="text" maxlength="300" placeholder="Zum Beispiel: Event gewonnen" autocomplete="off"><div class="ds-schnell">${['Event gewonnen','Danke fürs Helfen','Community-Tag'].map(t=>`<button type="button" class="ds-vorschlag" data-setze="reason" data-wert="${esc(t)}">${esc(t)}</button>`).join('')}</div></div></div>${abschluss('xp-audience','Weiter')}</form></section>
+ <section class="panel" id="blatt-event" role="tabpanel" aria-labelledby="reiter-event"><form id="boost-form" class="ds-xp" novalidate><div class="ds-fragen">
+  ${stuecke('staerke',[['1.5','1,5-mal'],['2','Doppelt'],['3','Dreifach'],['x','Andere Zahl']],'2','Wie viele Punkte gibt es?')}
+  <div class="feld" data-zeige="staerke" hidden><div class="feld-kopf"><label for="xp-factor">Wie viel mal so viel?</label></div><div class="feld-einheit"><input id="xp-factor" name="factor" type="number" inputmode="decimal" min="1.1" max="10" step="any" value="2"><span>mal</span></div><small>Von 1,1 bis 10.</small></div>
+  ${stuecke('beginn',[['jetzt','Jetzt gleich'],['spaeter','Später']],'jetzt','Wann geht es los?')}
+  <div class="feld" data-zeige="beginn" hidden><div class="feld-kopf"><label for="xp-starts">Tag und Uhrzeit</label></div><input id="xp-starts" name="starts" type="datetime-local"></div>
+  ${stuecke('lang',[['2','2 Stunden'],['4','4 Stunden'],['24','1 Tag'],['48','2 Tage'],['168','1 Woche'],['x','Andere Zeit']],'24','Wie lange?')}
+  <div class="feld" data-zeige="lang" hidden><div class="feld-kopf"><label for="xp-hours">Wie viele Stunden?</label></div><div class="feld-einheit"><input id="xp-hours" name="hours" type="number" inputmode="decimal" min="0.1" max="8784" step="any" value="12"><span>Stunden</span></div></div>
+  ${wem('event')}
+  ${aufklapp('Name und Notiz',`${feld({name:'event_name',label:'Name',wert:'Doppel-XP',hinweis:'So heißt es hier in der Liste.',attr:'maxlength="80"'})}${feld({name:'reason',label:'Notiz für dich',platzhalter:'Zum Beispiel: Community-Tag',attr:'maxlength="300"'})}`)}</div>${abschluss('boost-satz','Weiter')}</form></section>
+ ${aufklapp('Was bisher passiert ist',`${aenderungen.length?`<h3>Punkte</h3><ul class="ds-verlauf">${aenderungen.map(a=>`<li><details><summary><strong>${esc({add:`${a.delta>=0?'+':''}${number(a.delta)} Punkte`,remove:`${number(a.delta)} Punkte`,set:'Neu festgelegt'}[a.operation]||'Geändert')}</strong> für ${leute(a.count)}<small>${esc(a.reason)} · ${esc(vorZeit(a.created))} · ${esc(a.actor)}</small></summary><ul>${(a.changes||[]).map(c=>`<li>${identity(c.name,c.id)}<span>${number(c.before)} → ${number(c.after)}</span></li>`).join('')}</ul>${a.count>(a.changes||[]).length?`<p class="small muted">und ${number(a.count-a.changes.length)} weitere</p>`:''}</details></li>`).join('')}</ul>`:''}
+  ${vorbei.length?`<h3>Frühere Events</h3><ul class="ds-verlauf">${vorbei.map(b=>`<li><strong>${esc(b.name)}</strong><small>${esc(wann(b.starts))} bis ${esc(wann(b.ends))} · ${esc(malText(b.factor))} für ${esc(fuerWen(b))}${b.cancelled?' · früher beendet':''} · ${esc(b.actor)}</small></li>`).join('')}</ul>`:''}
+  ${!aenderungen.length&&!vorbei.length?'<p class="muted">Noch nichts. Hier steht später, wer wann Punkte bekommen hat.</p>':''}`,{rechts:aenderungen.length+vorbei.length?String(aenderungen.length+vorbei.length):''})}
+ ${aufklapp('Gut zu wissen',`<ul class="ds-punkte"><li>Punkte (XP) bekommen deine Leute fürs Schreiben und fürs Reden im Sprachchat.</li><li>Wer genug Punkte hat, steigt eine Stufe auf.</li><li>Doppel-XP gilt nur für neue Punkte. Punkte, die du von Hand gibst, werden nicht verdoppelt.</li><li>Laufen zwei Events gleichzeitig, zählt das stärkere.</li><li>Bots bekommen nie Punkte. Unter 0 geht es nicht.</li><li>Rollen, die jemand schon bekommen hat, bleiben auch beim Abziehen.</li></ul>`)}`;
+
+ function zeige(k,fokus){reiter=k;$$('[data-reiter]').forEach(b=>{const on=b.dataset.reiter===k;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;if(on&&fokus)b.focus();$('#blatt-'+b.dataset.reiter).hidden=!on;});}
+ $$('[data-reiter]').forEach(b=>{b.onclick=()=>zeige(b.dataset.reiter);b.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();zeige(b.dataset.reiter==='punkte'?'event':'punkte',true);}};});zeige(reiter);
+
+ /* Wer ist gemeint? Leute und Rollen behalten jeweils ihre eigene Auswahl. */
+ function ziele(form,satz){
+  const wahl={members:new Set(),roles:new Set()},scope=()=>form.elements.scope.value;
+  for(const art of ['members','roles'])auswahlFeld($(`[data-wahl=${art}]`,form),{art:art==='members'?'person':'rolle',liste:art==='members'?menschen:rollen,gewaehlt:wahl[art],offen:true,melden:satz});
+  const umschalten=()=>{for(const art of ['members','roles'])$(`[data-wahl=${art}]`,form).hidden=scope()!==art;satz();};
+  form.elements.scope.forEach(r=>r.onchange=umschalten);
+  return {umschalten,scope,ids:()=>scope()==='all'?[]:[...wahl[scope()]],
+   gemeint:()=>menschen.filter(m=>scope()==='all'||scope()==='members'&&wahl.members.has(String(m.id))||scope()==='roles'&&(m.role_ids||[]).some(id=>wahl.roles.has(String(id)))),
+   namen(){const l=scope()==='members'?menschen:rollen,n=this.ids().map(id=>l.find(x=>String(x.id)===id)?.name||'jemand');return aufzaehlen(n.length>4?[...n.slice(0,3),`${n.length-3} weitere`]:n);}};
+ }
+ const fehlt=text=>({fehlt:text});
+
+ /* Punkte vergeben */
+ const f=$('#xp-form');
+ function punkte(){
+  const op=f.elements.operation.value,roh=f.elements.amount.value,n=Number(roh),ids=wer.ids(),scope=wer.scope(),anzahl=wer.gemeint().length,grund=f.elements.reason.value.trim();
+  if(roh===''||!Number.isInteger(n)||n<0||n>1e9)return {...fehlt('Trag ein, wie viele Punkte es sind.'),feld:f.elements.amount};
+  if(scope!=='all'&&!ids.length)return {...fehlt(scope==='members'?'Wähle noch aus, wer gemeint ist.':'Wähle noch eine Rolle aus.'),feld:$(`[data-wahl=${scope}] input[type=search]`,f)};
+  if(!anzahl&&scope!=='all')return {...fehlt('Diese Rolle hat gerade niemand.'),feld:$('[data-wahl=roles] input[type=search]',f)};
+  const einer=scope==='members'&&ids.length===1,je=einer?'':'je ',p=`${je}${n===1?'1 Punkt':number(n)+' Punkte'}`;
+  const wir=scope==='all'?(anzahl&&vollstaendig?`Alle ${number(anzahl)} Leute auf dem Server`:'Alle Leute auf dem Server'):scope==='roles'?`Alle mit ${ids.length===1?'der Rolle':'einer der Rollen'} ${wer.namen()}`:wer.namen();
+  const satz={add:`${wir} ${einer?'bekommt':'bekommen'} ${p} dazu.`,remove:`${wir} ${einer?'verliert':'verlieren'} ${p}. Unter 0 geht es nicht.`,set:`${wir} ${einer?'hat':'haben'} danach genau ${p}. Der alte Stand ist dann weg.`}[op]+(scope==='roles'?` Das ${anzahl===1?'ist gerade 1 Person':`sind gerade ${number(anzahl)} Leute`}.`:'');
+  if(grund.length<3)return {satz,fehlt:'Schreib noch kurz dazu, warum.',feld:f.elements.reason};
+  return {satz,payload:{operation:op,scope,targets:ids,reason:grund,confirm:true,amount:n}};
+ }
+ const malen=(el,r)=>{el.innerHTML=`${r.satz?`<span>${esc(r.satz)}</span>`:''}${r.fehlt?`<span class="ds-fehlt">${esc(r.fehlt)}</span>`:''}`;};
+ const wer=ziele(f,()=>wer&&malen($('#xp-audience'),punkte()));
+
+ /* Doppel-XP */
+ const b=$('#boost-form'),spaeter=new Date(Date.now()+36e5);spaeter.setMinutes(0,0,0);spaeter.setHours(spaeter.getHours()+1);
+ b.elements.starts.value=new Date(spaeter-spaeter.getTimezoneOffset()*6e4).toISOString().slice(0,16);
+ function event(){
+  const eigene=b.elements.staerke.value==='x',faktor=Number(eigene?b.elements.factor.value:b.elements.staerke.value),stunden=Number(b.elements.lang.value==='x'?b.elements.hours.value:b.elements.lang.value),sofort=b.elements.beginn.value==='jetzt',scope=fuer.scope(),ids=fuer.ids();
+  if(!(faktor>=1.1&&faktor<=10))return {...fehlt('Trag eine Zahl von 1,1 bis 10 ein.'),feld:b.elements.factor};
+  const starts=sofort?jetzt():new Date(b.elements.starts.value).getTime()/1000;
+  if(!Number.isFinite(starts))return {...fehlt('Wähle noch Tag und Uhrzeit.'),feld:b.elements.starts};
+  if(!sofort&&starts<jetzt()-60)return {...fehlt('Diese Zeit ist schon vorbei.'),feld:b.elements.starts};
+  if(starts>jetzt()+366*86400)return {...fehlt('Das ist zu weit weg. Höchstens ein Jahr im Voraus.'),feld:b.elements.starts};
+  if(!(stunden>=.1&&stunden<=8784))return {...fehlt('Trag ein, wie viele Stunden es dauert.'),feld:b.elements.hours};
+  if(scope!=='all'&&!ids.length)return {...fehlt(scope==='members'?'Wähle noch aus, wer mehr Punkte bekommt.':'Wähle noch eine Rolle aus.'),feld:$(`[data-wahl=${scope}] input[type=search]`,b)};
+  const ends=starts+stunden*3600,name=b.elements.event_name.value.trim(),notiz=b.elements.reason.value.trim();
+  if(!name)return {...fehlt('Gib dem Event einen Namen.'),feld:b.elements.event_name};
+  const einer=scope==='members'&&ids.length===1,wir=scope==='all'?'alle':scope==='roles'?`alle mit ${ids.length===1?'der Rolle':'einer der Rollen'} ${fuer.namen()}`:fuer.namen();
+  return {satz:`${sofort?'Ab sofort':'Ab '+wann(starts)} ${einer?'bekommt':'bekommen'} ${wir} ${malText(faktor)}. Das geht bis ${wann(ends)}.`,sofort,stunden,payload:{operation:'boost',scope,targets:ids,reason:notiz.length>=3?notiz:`Event: ${name}`,confirm:true,name,factor:faktor,starts,ends}};
+ }
+ const fuer=ziele(b,()=>fuer&&malen($('#boost-satz'),event()));
+ const zusatz=()=>{for(const [n,w] of [['staerke','x'],['beginn','spaeter'],['lang','x']])$(`[data-zeige=${n}]`,b).hidden=b.elements[n].value!==w;};
+
+ for(const [form,neu] of [[f,()=>malen($('#xp-audience'),punkte())],[b,()=>{zusatz();malen($('#boost-satz'),event());}]]){
+  form.addEventListener('input',neu);form.addEventListener('change',neu);
+  $$('[data-setze]',form).forEach(k=>k.onclick=()=>{form.elements[k.dataset.setze].value=k.dataset.wert;neu();});
+ }
+ zusatz();wer.umschalten();fuer.umschalten();
+
+ async function abschicken(lesen,titel,ja,knopf){
+  let r=lesen();
+  if(r.fehlt){if(r.feld){for(let d=r.feld.closest('details');d;d=d.parentElement.closest('details'))d.open=true;r.feld.focus({preventScroll:true});r.feld.scrollIntoView({block:'center'});}throw Error(r.fehlt);}
+  if(!an)throw Error('Jarvis ist gerade aus. Punkte gehen erst, wenn er wieder läuft.');
+  if(!await ask(titel,r.satz,ja))return;
+  // „Jetzt gleich“ meint den Moment der Zustimmung, nicht den Moment, in dem die Frage aufging.
+  if(r.sofort){r.payload.starts=jetzt();r.payload.ends=r.payload.starts+r.stunden*3600;}
+  await action('xp',r.payload,knopf);if(page==='xp')render();
+ }
+ bindForm(f,(form,knopf)=>abschicken(punkte,'Stimmt das so?',{add:'Punkte geben',remove:'Punkte abziehen',set:'Punkte festlegen'}[form.elements.operation.value],knopf));
+ bindForm(b,(form,knopf)=>abschicken(event,'Stimmt das so?','Doppel-XP starten',knopf));
+ $$('[data-cancel-boost]').forEach(k=>k.onclick=async()=>{const e=aktiv.find(x=>String(x.id)===k.dataset.cancelBoost);try{if(await ask(`„${e.name}“ beenden?`,'Ab dann gibt es wieder normal viele Punkte. Was deine Leute schon bekommen haben, bleibt.','Beenden')){await action('xp',{operation:'cancel_boost',boost_id:k.dataset.cancelBoost,confirm:true},k);if(page==='xp')render();}}catch(err){toast(err.message,true);}});
 }
+window.xpPage=xpPage;
+})();

@@ -20,6 +20,9 @@
 private*/
 **/private*/
 secrets/
+**/*-zugang.json*
+**/.zugang-*
+**/sicherungen/
 **/secrets/
 Privat/
 Server.env

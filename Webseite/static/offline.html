@@ -1,3 +1,13 @@
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#263c3d"><title>Mittelkap · Offline</title><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/studio.css"><link rel="stylesheet" href="/static/motion.css"></head>
-<body><section class="boot-error" role="alert"><div class="boot-error-card"><div class="brand-mark large"><img src="/static/mark.svg" alt=""></div><div class="eyebrow">KEINE VERBINDUNG</div><h1>Bot-Studio gerade nicht erreichbar.</h1><p>Prüfe, ob dein Handy online ist und Tailscale verbunden ist. Bot-Daten werden aus Sicherheitsgründen nicht offline gespeichert.</p><a class="primary" href="/" style="display:inline-block;padding:12px 18px;border-radius:9px;background:var(--accent);color:var(--surface);font-weight:600">↻ Erneut versuchen</a></div></section></body></html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#d9dcd6"><meta http-equiv="refresh" content="20;url=/"><title>Gerade nicht erreichbar · Mittelkap</title>
+<!-- Alles steht in dieser Datei. Ohne Verbindung kommt kein Stil und kein Skript nach. -->
+<style>
+:root{color-scheme:light dark;--bg:#d9dcd6;--surface:#f0f0e9;--line:#b5bbb2;--text:#263332;--muted:#535c57;--accent:#2d645e}
+@media(prefers-color-scheme:dark){:root{--bg:#202526;--surface:#2c3232;--line:#4b5652;--text:#e5e7d9;--muted:#a6b1a9;--accent:#a7cab3}}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:max(20px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));background:var(--bg);color:var(--text);font:16px/1.55 'Segoe UI',system-ui,sans-serif}
+main{width:min(460px,100%);padding:26px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-align:center;box-shadow:0 20px 60px #0003}
+img{display:block;width:130px;height:130px;margin:0 auto 6px;object-fit:contain}h1{margin:0 0 10px;font:400 30px/1.15 Georgia,'Times New Roman',serif}p{margin:0 0 16px}
+a{display:inline-flex;align-items:center;min-height:46px;padding:9px 18px;border-radius:10px;background:var(--accent);color:var(--surface);font-weight:600;text-decoration:none}a:focus-visible{outline:3px solid var(--text);outline-offset:3px}
+small{display:block;margin-top:16px;color:var(--muted);font-size:14px}
+</style></head>
+<body><main><img src="/static/figuren/jarvis-denken.webp" width="130" height="130" alt=""><h1>Gerade nicht erreichbar</h1><p>Bitte prüfe dein Internet. Geht das, dann startet die Bot-Zentrale vielleicht gerade neu.</p><a href="/">Noch einmal versuchen</a><small>Du kannst die Seite offen lassen. Sie versucht es von selbst weiter.</small></main></body></html>

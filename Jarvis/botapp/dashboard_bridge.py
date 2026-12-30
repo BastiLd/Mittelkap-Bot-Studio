@@ -37,7 +37,7 @@ class DashboardBridge:
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
         if self.bus:
-            self.bus.publish(self.bot, {"online": False, "guilds": []})
+            self.bus.mark_offline(self.bot)
             self.bus.close()
             self.bus = None
 
@@ -211,7 +211,7 @@ class DashboardBridge:
                         raise ValueError('Belohnungsrollen müssen nicht privilegiert sein und unter der Botrolle stehen. Der Bot braucht Rollen verwalten.')
             self.bus.authorize_queued(action)
             apply_settings(self.client.service, guild.id, patch)
-            return {"text": "Einstellungen gespeichert. Neue Ausgaben verwenden sie sofort. Befehlsnamen und Beschreibungen mit ‚Befehle aktualisieren‘ übertragen."}
+            return {"text": "Einstellungen gespeichert. Neue Ausgaben verwenden sie sofort. Neue Befehlsnamen überträgst du mit ‚In Discord aktualisieren‘."}
         if kind == "sync":
             from .slash_commands import refresh_commands
             self.bus.authorize_queued(action)

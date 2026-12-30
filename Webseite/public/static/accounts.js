@@ -1,91 +1,228 @@
-/* Dashboard accounts: explicit saves, delegated account administration, no credentials in state. */
-(function () {
+/* Konto & Aussehen: eigenes Design, eigenes Passwort, Zugänge fürs Team.
+   Wer wem was erlauben darf, entscheidet immer der Server (dashboard_auth.py). */
+(function(){
  'use strict';
- let accessRender = 0;
- const permissionHelp = {
-  'view.overview':'Sieht Verbindungsstatus und die allgemeine Übersicht.', 'view.analytics':'Sieht Aktivitätszahlen und Ranglisten.',
-  'view.logs':'Sieht gespeicherte Serverereignisse, Moderationsprotokolle und Nachrichtenverweise.', 'view.members':'Sieht die Namen und Discord-IDs von Servermitgliedern.',
-  'view.settings':'Darf die aktuellen Bot-Einstellungen ansehen.', 'edit.channels':'Darf Ausgabekanäle und Forum-Beiträge ändern.',
-  'edit.links':'Darf öffentliche Profil- und Gaminglinks ändern.', 'edit.sources':'Darf Inhaltsquellen und Stream-Wartezeiten ändern.',
-  'edit.activity':'Darf XP-Werte und Sprachaktivität konfigurieren.', 'edit.birthdays':'Darf Uhrzeit und Regeln für Geburtstagsgrüße ändern.',
-  'edit.commands':'Darf Namen, Erklärungen, Sichtbarkeit und erlaubte Kanäle der Befehle ändern.',
-  'edit.embeds':'Darf Nachrichtenvorlagen und Bildkarten gestalten und speichern. Erlaubt allein keinen öffentlichen Versand.',
-  'edit.general':'Darf allgemeine Bot-Einstellungen und aktive Funktionen ändern.', 'edit.roles':'Darf Belohnungsrollen für Stufen verwalten; Verwaltungs- und Schutzrollen bleiben Basti vorbehalten.',
-  'run.scan':'Darf den Nachrichtenverlauf erneut einlesen lassen.', 'run.sync':'Darf gespeicherte Slash-Befehle bei Discord aktualisieren.',
-  'send.messages':'Darf nach Bestätigung eine Nachricht über den Bot an einen ausgewählten Kanal senden.',
-  'moderate.ban':'Darf Mitglieder über Ultron bannen. Botrechte und geschützte Nutzer werden weiterhin geprüft.',
-  'moderate.unban':'Darf Serversperren über Jarvis aufheben.', 'moderate.timeout':'Darf Mitglieder über Ultron vorübergehend stummschalten.',
-  'moderate.kick':'Darf Mitglieder über Ultron vom Server entfernen, ohne sie dauerhaft zu bannen.',
-  'moderate.untimeout':'Darf laufende Stummschaltungen über Jarvis aufheben.',
-  'moderate.reinvite':'Darf Einladungen erzeugen und mit ausdrücklich gewählter Benachrichtigung versenden. Wird zusätzlich bei Entbannen mit Einladung benötigt.',
-  'users.create':'Darf neue normale Webkonten mit einem ersten Passwort anlegen. Anfangsrechte brauchen zusätzlich die Freigabe zur Rechtevergabe.',
-  'users.edit':'Darf Anzeigenamen normaler Konten innerhalb der eigenen Freigaben ändern.',
-  'users.password':'Darf Passwörter normaler Konten innerhalb der eigenen Freigaben zurücksetzen. Bestehende Sitzungen werden beendet.',
-  'users.permissions':'Darf eigene Funktionsrechte an normale Konten weitergeben. Verwaltungsrechte kann ausschließlich Basti vergeben.',
-  'users.disable':'Darf normale Konten innerhalb der eigenen Freigaben sperren und wieder freischalten.'
+ let durchlauf=0,offen=null,fertig=null;
+ /* [Schlüssel, Name, Beschreibung, Farben der kleinen Vorschau]. Die Farben stehen auch in studio.css. */
+ const DESIGNS=[
+  ['retro','Retro','Hell und klar',['#d9dcd6','#f0f0e9','#b5bbb2','#263332','#2e6660']],
+  ['paper','Papier','Hell und warm',['#e9e1ce','#fcf6e9','#c5bca9','#3f3b2e','#8b5035']],
+  ['dark','Dunkel','Ruhiges Grün',['#202526','#2c3232','#4b5652','#e5e7d9','#a7cab3']],
+  ['midnight','Mitternacht','Dunkles Blau',['#111723','#1b2332','#3b4b61','#e0e8ed','#aacbdc']],
+  ['graphite','Graphit','Fast schwarz',['#171717','#252525','#494742','#ece7dc','#d2bea0']]
+ ];
+ /* Rechte in einfachen Worten: [Name, was das heißt]. */
+ const RECHTE={
+  'view.overview':['Übersicht sehen','Sieht, ob die Bots laufen.'],
+  'view.analytics':['Zahlen und Rangliste sehen','Sieht, wer wie viel schreibt und wer vorne liegt.'],
+  'view.logs':['Protokoll sehen','Sieht, was auf dem Server passiert ist, auch gelöschte Nachrichten.'],
+  'view.members':['Mitglieder sehen','Sieht die Namen und Rollen der Leute.'],
+  'view.settings':['Einstellungen sehen','Sieht alles, kann aber nichts ändern.'],
+  'edit.channels':['Kanäle ändern','Legt fest, wo die Bots hinschreiben.'],
+  'edit.links':['Links ändern','Ändert zum Beispiel den Link zu deinem YouTube-Kanal.'],
+  'edit.sources':['Videos und Streams einstellen','Legt fest, welche Kanäle gemeldet werden und wann.'],
+  'edit.activity':['Punkte einstellen','Legt fest, wie viele XP es gibt. Verschenken geht damit nicht.'],
+  'edit.birthdays':['Geburtstage einstellen','Ändert Uhrzeit und Ort für den Gruß.'],
+  'edit.commands':['Befehle ändern','Ändert Namen, Texte und wer die Antwort sieht.'],
+  'edit.embeds':['Nachrichten gestalten','Ändert Texte, Farben und Bilder. Abschicken geht damit nicht.'],
+  'edit.general':['Aufgaben an- und ausschalten','Schaltet ein und aus, was die Bots tun.'],
+  'edit.roles':['Belohnungen ändern','Legt fest, welche Rolle es ab welcher Stufe gibt.'],
+  'manage.xp':['Punkte vergeben','Verschenkt XP, zieht welche ab und startet Doppel-XP.'],
+  'run.scan':['Älteres nachladen','Lässt den Bot alte Nachrichten noch einmal lesen.'],
+  'run.sync':['Befehle in Discord aktualisieren','Schickt geänderte Befehle zu Discord.'],
+  'send.messages':['Nachrichten abschicken','Schreibt als Bot in einen Kanal. Alle dort können es lesen.'],
+  'moderate.timeout':['Pausen geben','Jemand kann eine Zeit lang nicht schreiben.'],
+  'moderate.kick':['Rauswerfen','Jemand fliegt vom Server, darf aber wiederkommen.'],
+  'moderate.ban':['Sperren','Jemand fliegt raus und kann nicht mehr zurück.'],
+  'moderate.untimeout':['Pausen beenden','Jemand darf sofort wieder schreiben.'],
+  'moderate.unban':['Sperren aufheben','Jemand darf wieder auf den Server.'],
+  'moderate.reinvite':['Wieder einladen','Schickt jemandem privat einen Link zum Zurückkommen.'],
+  'social.view':['Social Media sehen','Sieht den Live-Chat, die Befehle und was passiert ist. Ändern geht damit nicht.'],
+  'social.edit':['Live-Chat einrichten','Ändert Befehle, Links, Texte und den Schutz. Kann Jarvis und Ultron etwas sagen lassen.'],
+  'social.moderate':['Im Live-Chat aufpassen','Gibt Leuten auf Twitch und YouTube eine Pause, sperrt sie oder lässt sie wieder rein.'],
+  'social.giveaway':['Gewinnspiele machen','Startet Gewinnspiele im Live-Chat und lost aus.'],
+  'social.connect':['Twitch und YouTube verbinden','Verbindet deine Konten mit dem Bot und trennt sie wieder. Gib das nur Leuten, denen du ganz vertraust.'],
+  'users.create':['Zugänge anlegen','Legt neue Zugänge mit einem ersten Passwort an.'],
+  'users.edit':['Namen ändern','Ändert, wie eine Person hier heißt.'],
+  'users.password':['Passwörter neu setzen','Gibt einer Person ein neues Passwort.'],
+  'users.permissions':['Rechte vergeben','Gibt eigene Rechte an andere weiter. Mehr als das geht nicht.'],
+  'users.disable':['Zugänge sperren','Sperrt einen Zugang und schaltet ihn wieder frei.']
  };
- function changedUser(user) {
-  if(user) window.dispatchEvent(new CustomEvent('dashboard-user-updated',{detail:user}));
+ const GRUPPEN={Lesen:'Anschauen',Bearbeiten:'Einstellen',Ausführen:'Machen',Moderation:'Aufpassen im Discord','Social Media':'Social Media','Webkonten verwalten':'Andere Zugänge verwalten'};
+ /* Fertige Pakete. nimmt(id) sagt, welche Rechte dazugehören. */
+ const PAKETE=[
+  ['sehen','Nur anschauen','Sieht alles, kann aber nichts ändern.',id=>id.startsWith('view.')||id==='social.view'],
+  ['moderator','Moderator','Passt auf: Pausen geben, sperren und wieder reinlassen. Im Discord und im Live-Chat.',id=>id.startsWith('moderate.')||['view.overview','view.members','view.logs','social.view','social.moderate'].includes(id)],
+  ['social','Social Media','Alles im Live-Chat: Befehle, Gewinnspiele und Pausen. Konten verbinden darf er nicht.',id=>id.startsWith('social.')&&id!=='social.connect'],
+  ['fast','Fast alles','Darf alles, außer andere Zugänge verwalten.',id=>!id.startsWith('users.')]
+ ];
+ const name=user=>user.display_name||user.username;
+ const recht=p=>RECHTE[p.id]||[p.label,''];
+ function gleich(a,b){return a.length===b.length&&a.every(x=>b.includes(x));}
+ /* Wer selbst nicht alles darf, bekommt nur Pakete angeboten, die er ganz vergeben kann. */
+ function paketeFuer(moeglich,alle){
+  return PAKETE.flatMap(([key,titel,satz,nimmt])=>{
+   if(!moeglich.some(nimmt))return [];if(alle.filter(nimmt).every(id=>moeglich.includes(id)))return [[key,titel,satz,nimmt]];
+   return {sehen:[[key,titel,'Sieht das Gleiche wie du, kann aber nichts ändern.',nimmt]],fast:[[key,'So viel wie du','Darf das Gleiche wie du, nur keine Zugänge verwalten.',nimmt]]}[key]||[];
+  });
  }
- function status(message,isError=false) {
-  const target=$('#account-status'); if(target){target.textContent=message;target.classList.toggle('error',isError);}
-  toast(message,isError);
+ function paketVon(rechte,moeglich,pakete=PAKETE){return rechte.length?pakete.find(([,,,nimmt])=>gleich(moeglich.filter(nimmt),rechte)):null;}
+ function kurzText(user,alle){
+  if(user.is_owner)return 'Darf alles';
+  const rechte=user.permissions||[],ohne=rechte.filter(id=>!id.startsWith('users.')),paket=paketVon(ohne,alle.filter(id=>!id.startsWith('users.')));
+  const text=!rechte.length?'Darf noch nichts':paket?paket[1]:ohne.length?`Eigene Auswahl, ${ohne.length===1?'1 Recht':number(ohne.length)+' Rechte'}`:'';
+  return [text,rechte.length>ohne.length?'verwaltet Zugänge':''].filter(Boolean).join(', ');
  }
- function accountForm(user,catalog,m) {
-  const fresh=!user, edit=fresh||m.can_edit, password=fresh||m.can_password, groups=[...new Set(catalog.map(p=>p.group))];
-  return `<form id="account-editor" class="account-editor"><div class="panel-head"><div><span class="eyebrow">${user?'BESTEHENDES KONTO':'NEUER ZUGANG'}</span><h2>${user?esc(user.display_name||user.username):'Person hinzufügen'}</h2></div>${user&&m.can_create?'<button type="button" class="quiet" id="account-new">+ Neues Konto</button>':''}</div>
-   <p>Jede Person erhält ein eigenes Passwort. Du siehst nur die Freigaben, die du selbst vergeben darfst.</p>
-   <div class="inline-fields"><label>Anmeldename<input name="username" autocomplete="off" required minlength="3" maxlength="32" pattern="[a-z0-9][a-z0-9_.-]{2,31}" value="${esc(user?.username||'')}" ${user?'readonly':''} placeholder="z. B. mittelkap"><small>3–32 Kleinbuchstaben, Zahlen, Punkt, - oder _. Nach dem Anlegen unveränderbar.</small></label><label>Anzeigename<input name="display_name" maxlength="64" required value="${esc(user?.display_name||'')}" ${edit?'':'disabled'} placeholder="So soll die Person angezeigt werden"><small>${edit?'Wird in der Verwaltung angezeigt.':'Du darfst den Anzeigenamen dieses Kontos nicht ändern.'}</small></label></div>
-   <label>${user?'Neues Passwort (nur zum Zurücksetzen)':'Erstes Passwort'}<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" ${user?'':'required'} ${password?'':'disabled'} placeholder="${user?'Leer lassen, um das Passwort zu behalten':'Mindestens 12 Zeichen'}"><small>${!password?'Dir wurde kein Recht zum Zurücksetzen fremder Passwörter gegeben.':user?'Ein neues Passwort beendet die bisherigen Sitzungen dieser Person.':'Übermittle dieses Passwort privat. Die Person kann es anschließend selbst ändern.'}</small></label>
-   <label class="check"><input type="checkbox" name="enabled" ${user?.enabled!==false?'checked':''} ${m.can_disable?'':'disabled'}><span>Zugang ist freigeschaltet<small>${m.can_disable?'Gesperrte Konten können sich nicht anmelden.':'Sperren und Freischalten benötigt eine eigene Freigabe.'}</small></span></label>
-   <div class="permission-heading"><h3>Freigegebene Funktionen</h3>${m.can_permissions?'<div class="button-row"><button type="button" class="quiet" data-permission-preset="read">Nur ansehen</button><button type="button" class="quiet" data-permission-preset="none">Alle abwählen</button></div>':''}</div>
-   ${m.can_permissions?'':'<p class="small muted">Du darfst keine Rechte vergeben oder entziehen. Ein neu angelegtes Konto startet ohne Funktionsrechte; Basti kann sie ergänzen.</p>'}
-   <div class="permissions-grid">${groups.map(group=>`<fieldset class="permission-group"><legend>${esc(group)}</legend>${catalog.filter(p=>p.group===group).map(p=>`<label class="permission-option"><input type="checkbox" name="permission" value="${esc(p.id)}" ${(user?.permissions||[]).includes(p.id)?'checked':''} ${m.can_permissions?'':'disabled'}><span><strong>${esc(p.label)}</strong><small>${esc(permissionHelp[p.id]||'Erlaubt die angegebene Funktion im Dashboard.')}</small></span></label>`).join('')}</fieldset>`).join('')}</div>
-   <div class="help-box">${esc(m.rules)}</div>
-   <div class="button-row"><button class="primary">${user?'Änderungen speichern':'Zugang anlegen'}</button><span class="small muted">Änderungen werden erst mit Speichern wirksam.</span></div></form>`;
+ function meldung(text,fehler=false){toast(text,fehler);}
+ function passwortFeld({feldName,label,auto,hinweis='',muss=true,vorschlag=false}){
+  const id=feldId(feldName);
+  return `<div class="feld"><div class="feld-kopf"><label for="${id}">${esc(label)}</label></div><div class="passwort-zeile"><input type="password" id="${id}" name="${feldName}" autocomplete="${auto}" ${auto==='new-password'?'minlength="12"':''} maxlength="256" ${muss?'required':''} aria-describedby="${id}-h"><button type="button" class="quiet" data-passwort-zeigen aria-pressed="false">Anzeigen</button></div>${vorschlag?'<button type="button" class="textknopf" data-passwort-vorschlag>Passwort vorschlagen</button>':''}<small id="${id}-h">${esc(hinweis)}</small></div>`;
  }
- window.renderAccessV3=async function renderAccessV3() {
-  const generation=++accessRender;
-  $('#content').innerHTML='<div id="accounts-root" class="panel"><h2>Zugänge werden geladen …</h2><p>Dein Konto und seine Berechtigungen werden geprüft.</p></div>';
-  try {
-   const auth=await api('/api/auth');
-   if(generation!==accessRender||!$('#accounts-root'))return;
-   const user=auth.user;
-   if(!user)throw Error('Dein Benutzerkonto ist nicht verfügbar. Bitte erneut anmelden.');
-   const prefs={identity_order:'name',theme:'retro',reduced_motion:false,...user.preferences};
-   const canManage=user.is_owner||(user.permissions||[]).some(p=>p.startsWith('users.'));
-   $('#content').innerHTML=`<div id="accounts-root"><section class="account-identity panel"><div class="account-monogram">${esc((user.display_name||user.username).slice(0,2).toUpperCase())}</div><div><span class="eyebrow">DEIN PERSÖNLICHER ZUGANG</span><h2>${esc(user.display_name||user.username)}</h2><p>@${esc(user.username)} · ${user.is_owner?'Oberster Verwalter':canManage?'Webverwalter':'Teamkonto'}<span class="badge">${user.is_owner?'♛ Vollzugriff':number(user.permissions?.length||0)+' freigegebene Rechte'}</span></p></div></section>
-   <div class="grid-2"><section class="panel"><h2>So möchtest du arbeiten</h2><p>Diese Darstellung gehört zu deinem Konto. Die Bot-Einstellungen anderer Personen bleiben unverändert.</p><form id="account-preferences"><label>Namen und IDs anzeigen<select name="identity_order"><option value="name" ${prefs.identity_order==='name'?'selected':''}>Name zuerst · ID ergänzend</option><option value="id" ${prefs.identity_order==='id'?'selected':''}>ID zuerst · Name ergänzend</option></select><small>Gilt für Mitglieder, Kanäle und Rollen in der Verwaltung.</small></label><label>Design<select name="theme">${[['dark','Dunkel · ruhig & klar'],['midnight','Mitternacht · tiefes Blau'],['graphite','Graphit · neutral & konzentriert'],['retro','Retro · warm & kontrastreich'],['paper','Papier · hell & aufgeräumt']].map(([v,l])=>`<option value="${v}" ${prefs.theme===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="check"><input type="checkbox" name="reduced_motion" ${prefs.reduced_motion?'checked':''}><span>Bewegungen reduzieren<small>Weniger Animationen und Übergänge im Dashboard.</small></span></label><button class="primary">Meine Darstellung speichern</button></form></section>
-   <section class="panel"><h2>Dein Passwort ändern</h2><p>Du brauchst dafür dein aktuelles Passwort. Danach meldest du dich auf anderen Geräten erneut an.</p><form id="account-password"><label>Aktuelles Passwort<input type="password" name="current_password" autocomplete="current-password" required></label><label>Neues Passwort<input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="256"></label><label>Neues Passwort wiederholen<input type="password" name="repeat" autocomplete="new-password" required minlength="12" maxlength="256"></label><button class="primary">Passwort ändern</button></form></section></div>
-   <p id="account-status" role="status" aria-live="polite" class="status-line"></p>
-   ${canManage?'<div class="section-title"><div><span class="eyebrow">DEIN TEAM</span><h2>Zugänge & Berechtigungen</h2></div><span class="badge">Nach deiner Freigabe</span></div><div class="account-management"><section class="panel account-list"><h3>Alle Zugänge</h3><div id="account-list"></div></section><section class="panel" id="account-edit-panel"></section></div>':`<section class="panel"><h2>Deine freigegebenen Funktionen</h2><p>Fehlt dir eine Aufgabe, kann Basti deinen Zugang erweitern.</p><div class="permission-pills">${(auth.permission_catalog||[]).filter(p=>(user.permissions||[]).includes(p.id)).map(p=>`<span>${esc(p.label)}</span>`).join('')||'<span>Noch keine Funktionen freigegeben.</span>'}</div></section>`}
-   <section class="help-box"><strong>Eigene Konten statt eines geteilten Passworts.</strong> Jeder Zugang hat eigene Rechte. Basti kann einzelne Verwaltungsaufgaben freigeben. Nur berechtigte Personen dürfen normale Zugänge sperren oder Passwörter zurücksetzen. Bot-Tokens sind in dieser Oberfläche nicht sichtbar.</section></div>`;
-   bindForm('#account-preferences',async(f,b)=>{const preferences={identity_order:f.elements.identity_order.value,theme:f.elements.theme.value,reduced_motion:f.elements.reduced_motion.checked};buttonBusy(b,true);try{const result=await api('/api/preferences',{method:'PATCH',body:JSON.stringify(preferences)});document.documentElement.dataset.theme=preferences.theme;document.documentElement.dataset.reducedMotion=String(preferences.reduced_motion);changedUser(result.user||{...user,preferences});status('Deine Darstellung wurde gespeichert.');}finally{buttonBusy(b,false);}});
-   bindForm('#account-password',async(f,b)=>{if(f.elements.password.value!==f.elements.repeat.value)throw Error('Die neuen Passwörter stimmen nicht überein.');buttonBusy(b,true);try{const result=await post('/api/password',{current_password:f.elements.current_password.value,password:f.elements.password.value});if(result.csrf)csrf=result.csrf;changedUser(result.user);f.reset();status('Passwort geändert. Deine anderen Sitzungen wurden beendet.');}finally{buttonBusy(b,false);}});
-   if(!canManage)return;
-   const list=await api('/api/users');
-   if(generation!==accessRender||!$('#account-edit-panel'))return;
-   const m=list.management||{can_create:false,can_edit:false,can_password:false,can_permissions:false,can_disable:false,grantable_permissions:[],rules:'Webverwaltung wird von Basti freigegeben.'};
-   const catalog=(list.catalog||auth.permission_catalog||[]).filter(p=>(m.grantable_permissions||[]).includes(p.id));
-   $('#account-list').innerHTML=(list.users||[]).map(account=>`<article class="account-entry ${account.enabled?'':'disabled'}"><div class="account-entry-head"><strong>${esc(account.display_name||account.username)}</strong><span class="badge ${account.enabled?'':'offline'}">${account.is_owner?'♛ Basti':(account.permissions||[]).some(p=>p.startsWith('users.'))?'Webverwalter':account.enabled?'Aktiv':'Gesperrt'}</span></div><small>@${esc(account.username)}</small><p>${account.is_owner?'Dauerhafter Vollzugriff.':number(account.permissions?.length||0)+' freigegebene Funktionen.'}</p>${!account.manageable?`<small>${esc(account.management_reason||'Dieses Konto ist geschützt.')}</small>`:`<div class="button-row">${m.can_edit||m.can_password||m.can_permissions?`<button type="button" class="quiet" data-edit-account="${esc(account.id)}">Bearbeiten</button>`:''}${m.can_disable?`<button type="button" class="quiet" data-toggle-account="${esc(account.id)}">${account.enabled?'Sperren':'Freischalten'}</button>`:''}</div>`}</article>`).join('');
-   const openEditor=account=>{
-    if(!account&&!m.can_create){$('#account-edit-panel').innerHTML=empty('Keine Kontoerstellung freigegeben.','Wähle links ein bearbeitbares Konto. Basti kann weitere Verwaltungsaufgaben freigeben.');return;}
-    if(account&&!account.manageable){$('#account-edit-panel').innerHTML=empty('Dieses Konto ist geschützt.',account.management_reason);return;}
-    $('#account-edit-panel').innerHTML=accountForm(account,catalog,m);
-    $('#account-new')?.addEventListener('click',()=>openEditor(null));
-    $$('[data-permission-preset]',$('#account-edit-panel')).forEach(b=>b.onclick=()=>{$$('input[name=permission]',$('#account-editor')).forEach(input=>{if(!input.disabled)input.checked=b.dataset.permissionPreset==='read'&&input.value.startsWith('view.');});});
-    bindForm('#account-editor',async(f,b)=>{
-     const payload={}, name=f.elements.display_name.value.trim(), password=f.elements.password.value;
-     const permissions=$$('input[name=permission]:checked',f).map(el=>el.value).sort();
-     if(!account){payload.username=f.elements.username.value.trim().toLowerCase();payload.display_name=name;payload.enabled=m.can_disable?f.elements.enabled.checked:true;payload.permissions=m.can_permissions?permissions:[];if(!password)throw Error('Bitte ein erstes Passwort festlegen.');payload.password=password;}
-     else{if(m.can_edit&&name!==account.display_name)payload.display_name=name;if(m.can_password&&password)payload.password=password;if(m.can_disable&&f.elements.enabled.checked!==account.enabled)payload.enabled=f.elements.enabled.checked;if(m.can_permissions&&JSON.stringify(permissions)!==JSON.stringify([...(account.permissions||[])].sort()))payload.permissions=permissions;}
-     if(!Object.keys(payload).length){status('Es gibt keine geänderten Einstellungen.');return;}
-     buttonBusy(b,true);try{await api(account?'/api/users/'+encodeURIComponent(account.id):'/api/users',{method:account?'PATCH':'POST',body:JSON.stringify(payload)});f.elements.password.value='';toast(account?'Zugang gespeichert.':'Zugang angelegt. Übermittle das Passwort der Person privat.');await renderAccessV3();}finally{buttonBusy(b,false);}
-    });
-   };
-   openEditor(m.can_create?null:(list.users||[]).find(account=>account.manageable)||null);
-   $$('[data-edit-account]').forEach(b=>b.onclick=()=>{openEditor(list.users.find(u=>u.id===b.dataset.editAccount));$('#account-edit-panel').scrollIntoView({block:'nearest',behavior:prefs.reduced_motion?'auto':'smooth'});});
-   $$('[data-toggle-account]').forEach(b=>b.onclick=async()=>{const account=list.users.find(u=>u.id===b.dataset.toggleAccount);try{if(account.enabled&&!await ask('Zugang sperren?',`${account.display_name||account.username} kann sich danach nicht mehr anmelden. Bestehende Sitzungen werden beendet. Du kannst den Zugang mit der passenden Freigabe wieder aktivieren.`,'Zugang sperren'))return;buttonBusy(b,true);await api('/api/users/'+encodeURIComponent(account.id),{method:'PATCH',body:JSON.stringify({enabled:!account.enabled})});toast(account.enabled?'Zugang gesperrt.':'Zugang freigeschaltet.');await renderAccessV3();}catch(error){status(error.message,true);}finally{buttonBusy(b,false);}});
-  } catch(error){if($('#accounts-root'))$('#accounts-root').innerHTML=empty('Zugänge konnten nicht geladen werden.',error.message);toast(error.message,true);}
+ document.addEventListener('click',e=>{
+  const zeigen=e.target.closest('[data-passwort-zeigen]'),vorschlag=e.target.closest('[data-passwort-vorschlag]');
+  if(zeigen){const feldIn=zeigen.previousElementSibling,an=feldIn.type==='password';feldIn.type=an?'text':'password';zeigen.textContent=an?'Verbergen':'Anzeigen';zeigen.setAttribute('aria-pressed',String(an));}
+  if(vorschlag){
+   // Gut lesbar: keine Zeichen, die man verwechselt (0/o, 1/l).
+   const zeichen='abcdefghijkmnpqrstuvwxyz23456789',wert=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>zeichen[b%zeichen.length]).join('').replace(/(.{4})(?=.)/g,'$1-'),feldIn=$('input',vorschlag.parentElement),knopf=$('[data-passwort-zeigen]',vorschlag.parentElement);
+   feldIn.value=wert;feldIn.type='text';knopf.textContent='Verbergen';knopf.setAttribute('aria-pressed','true');feldIn.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+ });
+
+ /* --- Mein Design --- */
+ function designTafel(prefs){
+  return `<section class="panel"><h2>So sieht die Seite für dich aus</h2><p>Drück auf ein Bild. Es gilt sofort und nur für dich.</p><div class="designs" role="radiogroup" aria-label="Design">${DESIGNS.map(([key,titel,satz,[bg,flaeche,linie,text,farbe]])=>`<button type="button" role="radio" class="design-kachel" data-theme-wahl="${key}" aria-checked="${prefs.theme===key}"><span class="design-mini" style="--m-bg:${bg};--m-flaeche:${flaeche};--m-linie:${linie};--m-text:${text};--m-farbe:${farbe}" aria-hidden="true"><i></i><b><u></u><s></s><em></em></b></span><strong>${titel}</strong><small>${satz}</small></button>`).join('')}</div></section>`;
+ }
+ function ansichtTafel(prefs){
+  return `<section class="panel" id="ansicht-schalter"><h2>Anzeige</h2>${schalter({name:'reduced_motion',label:'Weniger Bewegung',an:!!prefs.reduced_motion,hinweis:'Dann wackelt und gleitet nichts mehr.'})}${schalter({name:'identity_order',label:'Lange Discord-Nummern zeigen',an:prefs.identity_order==='id',hinweis:'Normalerweise stehen nur die Namen da. Das reicht fast immer.'})}</section>`;
+ }
+ function designBinden(){
+  const merken=async patch=>{
+   const vorher=currentUser;currentUser={...currentUser,preferences:{...currentUser.preferences,...patch}};applyPreferences();stand();
+   try{const r=await api('/api/preferences',{method:'PATCH',body:JSON.stringify(patch)});currentUser=r.user||currentUser;applyPreferences();meldung('Gespeichert. Das gilt nur für dich.');}
+   catch(e){currentUser=vorher;applyPreferences();stand();meldung(e.message,true);}
+  };
+  const stand=()=>{for(const b of $$('[data-theme-wahl]')){const an=(currentUser.preferences?.theme||'retro')===b.dataset.themeWahl;b.setAttribute('aria-checked',String(an));b.tabIndex=an?0:-1;}};
+  const kacheln=$$('[data-theme-wahl]');
+  for(const [i,b] of kacheln.entries()){
+   b.onclick=()=>merken({theme:b.dataset.themeWahl});
+   b.onkeydown=e=>{const schritt={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];if(!schritt)return;e.preventDefault();const next=kacheln[(i+schritt+kacheln.length)%kacheln.length];next.focus();next.click();};
+  }
+  $('#ansicht-schalter').onchange=e=>merken(e.target.name==='identity_order'?{identity_order:e.target.checked?'id':'name'}:{reduced_motion:e.target.checked});stand();
+ }
+
+ /* --- Mein Konto und Passwort --- */
+ function kontoTafel(user,auth){
+  const eigene=user.permissions||[],alle=(auth.permission_catalog||[]).map(p=>p.id);
+  return `<section class="panel"><div class="konto-kopf"><span class="person-bild gross">${esc(ersterBuchstabe(name(user)))}</span><div><h2>${esc(name(user))}</h2><p>Du meldest dich als <strong>${esc(user.username)}</strong> an. ${user.is_owner?'Du darfst alles.':`Dein Zugang: ${esc(kurzText(user,alle))}.`}</p></div></div>
+  ${user.is_owner?'':aufklapp('Das darfst du',eigene.length?`<ul class="kurz-liste einfach">${(auth.permission_catalog||[]).filter(p=>eigene.includes(p.id)).map(p=>`<li>${esc(recht(p)[0])}</li>`).join('')}</ul><p class="small muted">Fehlt dir etwas? Dann frag Basti.</p>`:'<p>Noch nichts. Basti kann dir etwas freigeben.</p>')}
+  ${aufklapp('Passwort ändern',`<form id="account-password" novalidate>${passwortFeld({feldName:'current_password',label:'Dein Passwort jetzt',auto:'current-password'})}${passwortFeld({feldName:'password',label:'Neues Passwort',auto:'new-password',hinweis:'Mindestens 12 Zeichen. Ein kurzer Satz geht auch.'})}${passwortFeld({feldName:'repeat',label:'Neues Passwort noch einmal',auto:'new-password'})}${speichern('Passwort ändern')}</form>`,{attr:'id="passwort-klappe"'})}</section>`;
+ }
+ function passwortBinden(){
+  const f=$('#account-password'),p=f.elements.password,r=f.elements.repeat,text=(el,t)=>{document.getElementById(el.getAttribute('aria-describedby')).textContent=t;};
+  f.addEventListener('input',()=>{const n=p.value.length;text(p,!n?'Mindestens 12 Zeichen. Ein kurzer Satz geht auch.':n<12?`Noch ${12-n} Zeichen.`:'Lang genug.');text(r,!r.value?'':r.value===p.value?'Beide sind gleich.':'Noch nicht gleich.');});
+  bindForm(f,async(form,b)=>{
+   if(!form.elements.current_password.value)throw Error('Bitte gib zuerst dein jetziges Passwort ein.');
+   if(p.value.length<12)throw Error('Das neue Passwort ist zu kurz. Es braucht mindestens 12 Zeichen.');
+   if(p.value!==r.value)throw Error('Die beiden neuen Passwörter sind nicht gleich.');
+   buttonBusy(b,true);
+   try{const antwort=await post('/api/password',{current_password:form.elements.current_password.value,password:p.value});if(antwort.csrf)csrf=antwort.csrf;if(antwort.user)currentUser=antwort.user;form.reset();text(p,'');text(r,'');meldung('Dein Passwort ist geändert. Auf anderen Geräten musst du dich neu anmelden.');}
+   finally{buttonBusy(b,false);}
+  });
+ }
+
+ /* --- Zugänge --- */
+ function zugangForm(user,catalog,m,pakete){
+  const neu=!user,rechte=user?.permissions||[],ids=catalog.map(p=>p.id),gruppen=[...new Set(catalog.map(p=>p.group))],paket=neu?null:paketVon(rechte,ids,pakete),teilweise=!currentUser.is_owner;
+  return `<form id="account-editor" class="zugang-form" novalidate>
+   <div class="form-grid">${feld({name:'display_name',label:'Wie heißt die Person?',wert:user?.display_name||'',platzhalter:'z. B. Lena',hinweis:neu||m.can_edit?'':'Den Namen darfst du nicht ändern.',attr:`maxlength="64" required autocomplete="off" ${neu||m.can_edit?'':'disabled'}`})}
+   ${neu?feld({name:'username',label:'Name zum Anmelden',platzhalter:'z. B. lena',hinweis:'Nur kleine Buchstaben und Zahlen. Bleibt für immer so.',attr:'maxlength="32" required autocomplete="off" autocapitalize="none" spellcheck="false"'}):''}
+   ${neu||m.can_password?passwortFeld({feldName:'password',label:neu?'Passwort':'Neues Passwort',auto:'new-password',muss:neu,vorschlag:true,hinweis:neu?'Mindestens 12 Zeichen. Die Person kann es später selbst ändern.':'Leer lassen, wenn das alte bleiben soll.'}):''}</div>
+   ${m.can_permissions?`<fieldset class="pakete"><legend>Was darf die Person?</legend>${teilweise?'<p class="small muted">Du kannst nur weitergeben, was du selbst darfst.</p>':''}<div class="paket-karten">${pakete.map(([key,titel,satz])=>`<label class="paket"><input type="radio" name="paket" value="${key}" ${paket?.[0]===key?'checked':''}><span><strong>${titel}</strong><small>${satz}</small></span></label>`).join('')}<label class="paket"><input type="radio" name="paket" value="eigen" ${!neu&&!paket?'checked':''}><span><strong>Selbst aussuchen</strong><small>Du legst jedes Recht einzeln fest.</small></span></label></div>
+   ${aufklapp('Genau ansehen und ändern',`<div class="rechte">${gruppen.map(g=>`<fieldset class="schalter-gruppe"><legend>${esc(GRUPPEN[g]||g)}</legend>${g==='Webkonten verwalten'?'<p class="small muted">Nur für Leute, denen du ganz vertraust.</p>':''}${catalog.filter(p=>p.group===g).map(p=>schalter({name:'permission',label:recht(p)[0],an:rechte.includes(p.id),hinweis:recht(p)[1],attr:`value="${esc(p.id)}"`})).join('')}</fieldset>`).join('')}</div>`,{rechts:'<span id="rechte-zahl"></span>',attr:'id="rechte-klappe"'})}</fieldset>`:`<p class="small muted">Rechte darfst du nicht vergeben.${neu?' Der neue Zugang kann am Anfang nichts. Basti schaltet dann etwas frei.':''}</p>`}
+   ${m.can_disable?schalter({name:'enabled',label:'Darf sich anmelden',an:user?.enabled!==false,hinweis:'Ausgeschaltet kommt die Person nicht mehr rein.'}):''}
+   ${speichern(neu?'Zugang anlegen':'Speichern','<button type="button" class="quiet" id="zugang-zu">Schließen</button>')}</form>`;
+ }
+ function zugangBinden(user,catalog,m,pakete){
+  const f=$('#account-editor'),kaesten=$$('input[name=permission]',f),ids=catalog.map(p=>p.id);
+  const zaehlen=()=>{const n=kaesten.filter(k=>k.checked).length;if($('#rechte-zahl'))$('#rechte-zahl').textContent=n===1?'1 Recht':`${number(n)} Rechte`;};
+  f.addEventListener('change',e=>{
+   if(e.target.name==='paket'){const paket=pakete.find(([key])=>key===e.target.value);if(paket)for(const k of kaesten)k.checked=paket[3](k.value);else $('#rechte-klappe').open=true;zaehlen();}
+   if(e.target.name==='permission'){const jetzt=kaesten.filter(k=>k.checked).map(k=>k.value),paket=paketVon(jetzt,ids,pakete);const radio=$(`input[name=paket][value=${paket?paket[0]:'eigen'}]`,f);if(radio)radio.checked=true;zaehlen();}
+  });
+  if(!user){
+   // Der Anmeldename wird aus dem Namen vorgeschlagen, bis jemand ihn selbst ändert.
+   let selbst=false;f.elements.username.addEventListener('input',()=>{selbst=!!f.elements.username.value;f.elements.username.value=f.elements.username.value.toLowerCase().replace(/\s+/g,'-');});
+   f.elements.display_name.addEventListener('input',()=>{if(!selbst)f.elements.username.value=f.elements.display_name.value.toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').normalize('NFD').replace(/[^a-z0-9._ -]/g,'').trim().replace(/\s+/g,'-').replace(/^[._-]+/,'').slice(0,32);});
+  }
+  zaehlen();
+  bindForm(f,async(form,b)=>{
+   const payload={},anzeige=form.elements.display_name.value.trim(),passwort=form.elements.password?.value||'',rechte=kaesten.filter(k=>k.checked).map(k=>k.value).sort(),an=form.elements.enabled?form.elements.enabled.checked:true;
+   if(!anzeige)throw Error('Bitte trag ein, wie die Person heißt.');
+   if(passwort&&passwort.length<12)throw Error('Das Passwort ist zu kurz. Es braucht mindestens 12 Zeichen.');
+   if(!user){
+    const anmelde=form.elements.username.value.trim().toLowerCase();
+    if(!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(anmelde))throw Error('Der Name zum Anmelden braucht mindestens 3 Zeichen. Erlaubt sind kleine Buchstaben und Zahlen.');
+    if(!passwort)throw Error('Bitte gib ein Passwort ein. Du kannst dir auch eines vorschlagen lassen.');
+    if(m.can_permissions&&!rechte.length&&!await ask('Ohne Rechte anlegen?',`${anzeige} kann sich dann anmelden, sieht aber noch nichts.`,'Trotzdem anlegen'))throw Error('Noch nicht angelegt. Such zuerst aus, was die Person darf.');
+    Object.assign(payload,{username:anmelde,display_name:anzeige,enabled:m.can_disable?an:true,permissions:m.can_permissions?rechte:[],password:passwort});
+   }else{
+    if(m.can_edit&&anzeige!==user.display_name)payload.display_name=anzeige;
+    if(m.can_password&&passwort)payload.password=passwort;
+    if(m.can_disable&&an!==user.enabled)payload.enabled=an;
+    if(m.can_permissions&&!gleich(rechte,user.permissions||[]))payload.permissions=rechte;
+   }
+   if(!Object.keys(payload).length){meldung('Du hast nichts geändert.');return;}
+   buttonBusy(b,true);
+   try{
+    await api(user?'/api/users/'+encodeURIComponent(user.id):'/api/users',{method:user?'PATCH':'POST',body:JSON.stringify(payload)});
+    fertig=!user||payload.password?{fuer:currentUser.id,text:`Seite: ${location.origin}\nName: ${user?user.username:payload.username}\nPasswort: ${passwort}`}:null;
+    meldung(user?'Gespeichert.':`Der Zugang für ${anzeige} ist fertig.`);offen=null;form.classList.remove('geaendert');await renderAccessV3();
+   }finally{buttonBusy(b,false);}
+  });
+ }
+ function zugaengeZeichnen(list,auth){
+  const m=list.management||{can_create:false,can_edit:false,can_password:false,can_permissions:false,can_disable:false,grantable_permissions:[]};
+  const catalog=(list.catalog||auth.permission_catalog||[]).filter(p=>(m.grantable_permissions||[]).includes(p.id)),alle=(list.catalog||auth.permission_catalog||[]).map(p=>p.id),bearbeiten=m.can_edit||m.can_password||m.can_permissions,pakete=paketeFuer(catalog.map(p=>p.id),alle);
+  // Das Passwort sieht nur, wer es gerade vergeben hat, nicht das nächste Konto auf demselben Gerät.
+  if(fertig?.fuer!==currentUser.id)fertig=null;
+  $('#zugaenge').innerHTML=`<div class="zugang-kopf"><div><h2>Wer darf rein?</h2><p>Jeder bekommt einen eigenen Namen und ein eigenes Passwort.</p></div>${m.can_create?'<button type="button" class="primary" id="zugang-neu">Person hinzufügen</button>':''}</div>
+  ${fertig?`<div class="zugang-fertig">${figur('jarvis','froh')}<div><strong>Schick das der Person privat:</strong><pre>${esc(fertig.text)}</pre><div class="button-row"><button type="button" class="primary" data-kopie="${esc(fertig.text)}">Kopieren</button><button type="button" class="quiet" id="fertig-weg">Erledigt</button></div></div></div>`:''}
+  <div id="zugang-neu-form"></div><ul class="zugaenge">${(list.users||[]).map(u=>`<li data-zugang="${esc(u.id)}" class="${u.enabled?'':'gesperrt'}"><div class="zugang-zeile"><span class="person-bild">${esc(ersterBuchstabe(name(u)))}</span><div class="zugang-name"><strong>${esc(name(u))}</strong><small>${esc(u.enabled?kurzText(u,alle):'Gesperrt, kommt gerade nicht rein')}</small></div>${u.manageable?`<div class="button-row">${bearbeiten?`<button type="button" class="quiet" data-edit-account="${esc(u.id)}" aria-expanded="false">Ändern</button>`:''}${m.can_disable?`<button type="button" class="quiet" data-toggle-account="${esc(u.id)}">${u.enabled?'Sperren':'Freischalten'}</button>`:''}</div>`:u.is_owner?'':`<small class="zugang-schutz">${esc(u.id===currentUser.id?'Das bist du':'Nur Basti kann das ändern')}</small>`}</div><div class="zugang-platz"></div></li>`).join('')}</ul>`;
+  const zeigen=(user,platz)=>{
+   offen=user?user.id:'neu';platz.innerHTML=zugangForm(user,catalog,m,pakete);zugangBinden(user,catalog,m,pakete);
+   $$('[data-edit-account]').forEach(b=>b.setAttribute('aria-expanded',String(b.dataset.editAccount===offen)));
+   $('#zugang-zu').onclick=async()=>{if(await darfWeg())schliessen();};
+  };
+  const schliessen=()=>{offen=null;$('#account-editor')?.remove();$$('[data-edit-account]').forEach(b=>b.setAttribute('aria-expanded','false'));};
+  const wechseln=async(user,platz)=>{if(!await darfWeg())return;const zu=offen===(user?user.id:'neu');schliessen();if(zu)return;zeigen(user,platz);platz.scrollIntoView({block:'nearest'});$('input:not([disabled])',platz)?.focus({preventScroll:true});};
+  if($('#zugang-neu'))$('#zugang-neu').onclick=()=>wechseln(null,$('#zugang-neu-form'));
+  if($('#fertig-weg'))$('#fertig-weg').onclick=()=>{fertig=null;$('.zugang-fertig').remove();};
+  for(const b of $$('[data-edit-account]'))b.onclick=()=>wechseln(list.users.find(u=>u.id===b.dataset.editAccount),$('.zugang-platz',b.closest('li')));
+  for(const b of $$('[data-toggle-account]'))b.onclick=async()=>{
+   const user=list.users.find(u=>u.id===b.dataset.toggleAccount);
+   try{
+    if(!await darfWeg())return;
+    if(user.enabled&&!await ask(`${name(user)} sperren?`,`${name(user)} kommt dann nicht mehr auf diese Seite. Du kannst das jederzeit wieder ändern.`,'Sperren'))return;
+    buttonBusy(b,true);await api('/api/users/'+encodeURIComponent(user.id),{method:'PATCH',body:JSON.stringify({enabled:!user.enabled})});
+    meldung(user.enabled?`${name(user)} ist gesperrt.`:`${name(user)} darf wieder rein.`);offen=null;$('#account-editor')?.classList.remove('geaendert');await renderAccessV3();
+   }catch(e){meldung(e.message,true);}finally{buttonBusy(b,false);}
+  };
+ }
+
+ window.renderAccessV3=async function renderAccessV3(){
+  const lauf=++durchlauf,aktuell=()=>lauf===durchlauf&&page==='access';
+  if(!$('#accounts-root'))$('#content').innerHTML='<div id="accounts-root" class="panel laden">Einen Moment …</div>';
+  try{
+   const auth=await api('/api/auth'),user=auth.user;
+   if(!aktuell())return;
+   if(!user)throw Error('Bitte melde dich neu an.');
+   currentUser=user;const verwaltet=user.is_owner||(user.permissions||[]).some(p=>p.startsWith('users.'));
+   const list=verwaltet?await api('/api/users'):null;if(!aktuell())return;
+   const prefs={identity_order:'name',theme:'retro',reduced_motion:false,...user.preferences},passwortOffen=$('#passwort-klappe')?.open,appKnopf=$('#install-app');
+   $('#content').innerHTML=`<div id="accounts-root" class="konto-seite">${designTafel(prefs)}<div class="konto-oben">${kontoTafel(user,auth)}${ansichtTafel(prefs)}</div>${list?'<section class="panel" id="zugaenge"></section>':''}</div>`;
+   if(appKnopf)$('#content').append(appKnopf);// Der Knopf „Als App aufs Handy“ kommt aus mobile.js.
+   if(passwortOffen)$('#passwort-klappe').open=true;
+   designBinden();passwortBinden();if(list)zugaengeZeichnen(list,auth);
+  }catch(e){if(aktuell())$('#content').innerHTML=empty('Das konnte gerade nicht geladen werden.',e.message);meldung(e.message,true);}
  };
 })();

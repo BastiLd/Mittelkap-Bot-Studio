@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "Mittelkap Bot-Studio",
+  "name": "Mittelkap Bot-Zentrale",
   "short_name": "Mittelkap",
   "lang": "de",
-  "start_url": "/#overview",
+  "start_url": "/#start",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#202724",
-  "theme_color": "#263c3d",
-  "description": "Deine Zentrale für Jarvis, Ultron und deinen Discord-Server.",
+  "background_color": "#d9dcd6",
+  "theme_color": "#d9dcd6",
+  "description": "Deine Zentrale für Jarvis und Ultron: Discord, Twitch und YouTube.",
   "icons": [
     {
       "src": "/static/icon-192.png",
@@ -39,9 +39,9 @@
   ],
   "shortcuts": [
     {
-      "name": "Nachrichten gestalten",
-      "short_name": "Nachrichten",
-      "url": "/#embeds",
+      "name": "Social Media",
+      "short_name": "Social Media",
+      "url": "/#social",
       "icons": [
         {
           "src": "/static/icon-192.png",
@@ -50,9 +50,9 @@
       ]
     },
     {
-      "name": "Mitglieder & Rollen",
-      "short_name": "Mitglieder",
-      "url": "/#members",
+      "name": "Discord",
+      "short_name": "Discord",
+      "url": "/#overview",
       "icons": [
         {
           "src": "/static/icon-192.png",
@@ -61,8 +61,20 @@
       ]
     },
     {
-      "name": "Moderation",
-      "url": "/#moderation",
+      "name": "Gewinnspiel starten",
+      "short_name": "Gewinnspiel",
+      "url": "/#social-gewinnspiel",
+      "icons": [
+        {
+          "src": "/static/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Hilfe",
+      "short_name": "Hilfe",
+      "url": "/#hilfe",
       "icons": [
         {
           "src": "/static/icon-192.png",

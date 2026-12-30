@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "files_checked": 209,
+  "files_checked": 307,
   "private_files_read": false,
   "scope": "Allowlist; bereinigte Konfiguration; Pfad- und Textmusterprüfung. Kein Vergleich mit privaten Zugangsdaten.",
   "blocked_paths": [],
@@ -17,7 +17,7 @@
     },
     {
       "path": "Allgemein/export_repository.py",
-      "line": 67
+      "line": 71
     },
     {
       "path": "Jarvis/botapp/control_bus.py",
@@ -33,7 +33,7 @@
     },
     {
       "path": "README.md",
-      "line": 35
+      "line": 37
     },
     {
       "path": "Ultron/botapp/control_bus.py",
@@ -48,16 +48,20 @@
       "line": 7
     },
     {
-      "path": "Webseite/public/static/app.js",
-      "line": 130
-    },
-    {
       "path": "Webseite/server.py",
-      "line": 240
+      "line": 331
     },
     {
-      "path": "Webseite/static/app.js",
-      "line": 130
+      "path": "Webseite/tests/test_control_bus.py",
+      "line": 24
+    },
+    {
+      "path": "Webseite/tests/test_control_bus.py",
+      "line": 26
+    },
+    {
+      "path": "Webseite/tests/test_server.py",
+      "line": 149
     }
   ]
 }

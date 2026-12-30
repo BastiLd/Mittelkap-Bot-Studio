@@ -1,0 +1,132 @@
+/* Seite „Freigaben“. Alles hängt an .fg, damit andere Seiten unberührt bleiben. */
+.fg{font-size:16px;container:freigaben/inline-size}
+.fg-raster>*{min-width:0}
+.fg .help-box{color:var(--text);font-size:16px!important;padding:13px 16px}.fg-weg{display:flex;flex-wrap:wrap;align-items:center;gap:2px 18px}.fg-weg>span{flex:1 1 300px}
+.fg p{font-size:16px!important;line-height:1.55;margin:0 0 12px;color:var(--text)}.fg p.muted{color:var(--muted);font-size:14px!important}
+.fg-unsichtbar{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;min-height:0!important;padding:0!important;border:0!important}
+.fg svg{flex:0 0 auto}
+
+/* Auswahl der Plattform */
+.fg-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:12px;background:var(--chrome);margin-bottom:18px}
+.fg-tabs button{flex-direction:column;gap:1px;min-height:54px;padding:6px 8px;border:0;background:transparent;color:var(--muted);font-family:inherit;font-size:16px}
+.fg-tabs button small{font-weight:400;font-size:13px;line-height:1.3;color:inherit}
+.fg-tabs button:hover{background:color-mix(in srgb,var(--surface) 55%,transparent);color:var(--text)}
+.fg-tabs button[aria-selected=true]{background:var(--surface);color:var(--text);box-shadow:0 1px 3px #0002}
+
+/* Kopf mit Figur und Balken */
+.fg-kopfteil{display:flex;align-items:flex-end;gap:14px;border-radius:16px;padding:18px 22px 0 14px;margin-bottom:16px;color:#16202f;background:#b9a5ec;overflow:hidden}
+.fg-kopfteil.fg-youtube{background:#ef9c84}.fg-kopfteil.fg-tiktok{background:#8fd0c6}
+.fg-kopfteil .figur{flex:0 0 132px;width:132px;margin-bottom:-10px}
+.fg-kopfteil>div{flex:1;min-width:0;align-self:center;padding-bottom:18px}
+.fg-kopfteil h2{font:400 clamp(23px,2.6vw,30px)/1.15 var(--display);letter-spacing:0;color:inherit;margin:0 0 5px;text-wrap:balance}
+.fg-kopfteil p{color:inherit;margin:0 0 12px}
+.fg-kopfteil .button-row{margin:0;gap:10px;display:flex;flex-wrap:wrap}
+.fg-kopfteil .knopf{background:#fffaf0;border-color:#16202f;color:#16202f}.fg-kopfteil .knopf:hover{background:#fff}
+.fg-balken{height:14px;border-radius:5px;background:#fffaf0;border:1px solid #16202f;overflow:hidden}
+.fg-balken span{display:block;height:100%;background:#2f7d4f;transition:width .35s ease}
+
+/* Schritte */
+.fg-schritte{list-style:none;margin:0 0 26px;padding:0;display:grid;gap:10px}
+.fg-schritt{min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);scroll-margin-top:84px}
+.fg-schritt.offen{border-color:var(--accent);box-shadow:var(--heben)}
+.fg-kopf{margin:0;font:inherit}
+.fg-kopf button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:14px;width:100%;min-height:60px;padding:10px 18px 10px 14px;border-radius:14px;color:var(--text)}
+.fg-kopf button:hover{background:color-mix(in srgb,var(--chrome) 55%,transparent)}.fg-kopf button:focus-visible{box-shadow:var(--fokus)}
+.fg-schritt.offen .fg-kopf button{padding-top:16px}.fg-schritt.offen .fg-kopf button:hover{background:transparent}
+.fg-nr{flex:0 0 38px;height:38px;display:grid;place-items:center;border-radius:10px;background:var(--chrome);color:var(--text);font:400 20px/1 var(--display)}
+.fg-schritt.offen .fg-nr{background:var(--accent);color:var(--surface)}
+.fg-schritt.fertig .fg-nr{background:color-mix(in srgb,var(--good) 22%,var(--surface));color:var(--good)}.fg-nr svg{width:22px;height:22px;stroke-width:2.4}
+.fg-titel{flex:1;min-width:0;font-weight:600;font-size:17px;line-height:1.3;overflow-wrap:anywhere;hyphens:auto}
+.fg-schritt.offen .fg-titel{font:400 25px/1.2 var(--display)}
+.fg-schritt.fertig:not(.offen) .fg-titel{font-weight:400;color:var(--muted)}
+.fg-stand{font-size:14px;font-weight:600;color:var(--good)}
+.fg-inhalt{padding:4px 22px 20px 66px}
+.fg-taste{display:inline;font-weight:600;font-size:.94em;padding:1px 7px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--surface2);color:var(--text);overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.fg-achtung{display:flex;gap:12px;align-items:flex-start;border-radius:10px;padding:12px 14px;margin:0 0 16px!important;background:color-mix(in srgb,var(--gold) 18%,var(--surface));border:1px solid color-mix(in srgb,var(--gold) 55%,var(--line))}
+.fg-achtung svg{width:24px;height:24px;color:var(--gold)}.fg-achtung>span{min-width:0}
+.fg-los{margin:0 0 18px}.fg-los .knopf{min-height:50px;padding:11px 20px;font-size:17px;box-shadow:var(--heben)}.fg .knopf svg{width:19px;height:19px}.fg-los .help-box{margin:0}
+.fg-tun{list-style:none;margin:0 0 18px;padding:0;counter-reset:fg}
+.fg-tun li{counter-increment:fg;display:flex;gap:12px;padding:6px 0;line-height:1.6}
+.fg-tun li::before{content:counter(fg,lower-alpha);flex:0 0 27px;height:27px;display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;font-weight:600;font-size:15px;line-height:1;color:var(--muted)}
+.fg-tun li>span{min-width:0;padding-right:8px}
+.fg-danach{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;margin:0 0 18px!important;border-radius:10px;background:color-mix(in srgb,var(--good) 13%,var(--surface))}
+.fg-danach svg{width:24px;height:24px;color:var(--good);stroke-width:2.2}.fg-danach>span{min-width:0}
+
+/* Kopieren */
+.fg-kopie{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 14px;border:1px dashed var(--accent);border-radius:12px;background:var(--field);padding:11px 12px 11px 15px;margin:0 0 16px}
+.fg-kopie-was{grid-column:1;font-size:14px;color:var(--muted)}
+.fg-kopie code{grid-column:1;font:600 17px/1.35 var(--mono,ui-monospace,monospace);color:var(--text);background:none;padding:0;border:0;overflow-wrap:anywhere;user-select:all}
+.fg-kopie-knoepfe{grid-column:2;grid-row:1/3;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.fg-kopie button{min-height:46px}.fg-kopieren{border:1px solid var(--accent);background:var(--accent);color:var(--surface);min-width:130px}.fg-kopieren svg{width:19px;height:19px}
+.fg-kopieren:hover{background:var(--text);border-color:var(--text);color:var(--surface)}.fg-kopieren.kopiert{background:var(--good);border-color:var(--good)}
+
+/* Zeichnung einer fremden Seite */
+.fg-skizze{margin:0 0 18px;border:1px solid var(--line);border-radius:12px;background:var(--surface2);padding:14px;max-width:560px}
+.fg-skizze-zeile{display:flex;align-items:center;gap:9px 12px;padding:7px 10px;border:2px solid transparent;border-radius:9px;opacity:.55}
+.fg-skizze-zeile.an{opacity:1;border-color:var(--accent);background:var(--surface)}
+.fg-skizze-zeile.an::after{content:"hier";flex:0 0 auto;margin-left:auto;padding:3px 9px;border-radius:6px;background:var(--accent);color:var(--surface);font-weight:600;font-size:14px;line-height:1.3}
+.fg-skizze:not(:has(.an)) .fg-skizze-zeile{opacity:1}
+.fg-skizze-name{flex:0 0 138px;font-size:14px;color:var(--muted);line-height:1.3}
+.fg-skizze-feld{flex:1 1 0;min-width:0;border:1px solid var(--line);border-radius:7px;background:var(--field);padding:6px 10px;font-size:14px;line-height:1.35;overflow-wrap:anywhere;white-space:pre-wrap}
+.fg-skizze-knopf{flex:0 0 auto;padding:6px 14px;border-radius:7px;background:var(--muted);color:var(--surface);font-weight:600;font-size:14px;line-height:1.35}
+.fg-skizze figcaption{font-size:13px;color:var(--muted);margin:8px 10px 0}
+
+/* Weg in der TikTok-App */
+.fg-pfad{display:flex;flex-wrap:wrap;align-items:center;gap:8px 6px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);padding:12px 14px;margin:0 0 14px}
+.fg-pfad>span:first-child{color:var(--muted);font-size:14px;margin-right:4px}.fg-pfad-teil{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.fg-pfad i{display:grid}.fg-pfad svg{width:16px;height:16px;color:var(--muted)}.fg-pfad .fg-taste{padding:4px 10px;background:var(--surface)}
+
+/* Frage mit zwei Antworten */
+.fg-frage{border:0;margin:0 0 16px;padding:0;display:flex;flex-wrap:wrap;gap:10px;min-width:0}.fg-frage legend{font-weight:600;font-size:17px;padding:0;margin-bottom:10px}
+.fg-frage button{flex:1 1 180px;min-height:54px;font-size:17px;font-family:inherit;border:1px solid var(--accent);background:var(--surface);color:var(--text)}
+.fg-frage button:hover{background:var(--chrome)}.fg-frage button[aria-pressed=true]{background:var(--accent);color:var(--surface)}
+
+/* Erledigt, Vorlesen, Hilfe */
+.fg-fuss{display:flex;flex-wrap:wrap;align-items:stretch;gap:10px;margin-bottom:14px}
+.fg-erledigt{display:inline-flex!important;flex-direction:row;align-items:center;margin:0!important;gap:12px;min-height:50px;padding:8px 20px 8px 14px;border:1px solid var(--good);border-radius:10px;font-size:17px!important;font-weight:600;cursor:pointer;background:color-mix(in srgb,var(--good) 10%,var(--surface));color:var(--text)}
+.fg-erledigt:hover{background:color-mix(in srgb,var(--good) 20%,var(--surface))}.fg-erledigt:focus-within{box-shadow:var(--fokus)}
+.fg-erledigt input{width:24px!important;height:24px!important;min-height:24px!important;margin:0;accent-color:var(--good);cursor:pointer;box-shadow:none!important}
+.fg .knopf,.fg button.quiet{min-height:46px}.fg-vorlesen{min-height:50px}.fg-vorlesen svg{width:20px;height:20px}
+.fg details.fg-hilfe{border:0;border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:0;background:none;padding:0;margin:0}
+.fg-hilfe>summary{display:inline-flex;align-items:center;min-height:46px;font-size:16px;padding:0;margin:0;cursor:pointer;font-weight:600;color:var(--accent);text-decoration:underline;text-underline-offset:4px;list-style:none;border-radius:6px}.fg-hilfe>summary::-webkit-details-marker{display:none}
+.fg-hilfe dl{margin:4px 0 14px;display:grid;gap:14px}.fg-hilfe dt{font-weight:600;margin-bottom:3px}.fg-hilfe dd{margin:0;padding-right:8px;line-height:1.6}
+
+/* Eigene Namen und „Gut zu wissen“ */
+.fg-alt .fg-schritte{margin:0}.fg-alt .fg-schritt.offen{box-shadow:none}.fg details.fg-alt{margin-bottom:26px}
+.fg-block{margin:0 0 26px}.fg-block>h2{font:400 25px/1.2 var(--display);letter-spacing:0;margin:0 0 8px}
+.fg-block .fg-schritte{margin:0}.fg-block .aufklapp-inhalt>:last-child{margin-bottom:0}
+.fg-block .fg-schritt.offen{box-shadow:none}
+.fg-vergleich{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}.fg-vergleich span{display:block;font-size:14px;color:var(--muted);margin-bottom:4px}
+.fg .fg-chat{margin:0;border-radius:10px;background:var(--surface);border:1px solid var(--line);padding:10px 13px;overflow-wrap:anywhere}.fg-chat b{color:var(--accent)}.fg-chat .fg-chat-jarvis{color:color-mix(in srgb,var(--jarvis) 72%,var(--text))}
+.fg-punkte{margin:0 0 12px;padding-left:22px;line-height:1.6}.fg-punkte li{margin-bottom:5px}
+.fg-warum{margin:0 0 18px}.fg-warum details.aufklapp{margin-bottom:14px}
+.fg-mod{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px}.fg-mod .feld{margin-bottom:10px}.fg-mod .fg-kopie{grid-template-columns:minmax(0,1fr)}.fg-mod .fg-kopie-knoepfe{grid-column:1;grid-row:auto;justify-content:flex-start;margin-top:6px}
+.fg .fg-fehler{color:var(--bad);font-weight:600;font-size:15px!important}
+.fg-ende{margin:0 0 10px!important}.fg .textknopf{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;font-size:15px}
+
+/* Viel Platz: Stand und „Gut zu wissen“ stehen rechts neben den Schritten. Gemessen wird der freie Platz,
+   denn der geöffnete Helfer macht die Seite schmaler. */
+@container freigaben (min-width:880px){
+ .fg-raster{display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto 1fr;gap:0 26px;align-items:start}
+ .fg-oben,.fg-unten{grid-column:2}.fg-haupt{grid-column:1;grid-row:1/3}
+ .fg-kopfteil{flex-direction:column-reverse;align-items:stretch;gap:4px;padding:20px 22px 0}.fg-kopfteil .figur{flex:none;width:170px;margin:0 auto -14px}.fg-kopfteil>div{padding-bottom:0}
+ .fg-oben>.fg-achtung{margin-bottom:22px!important}.fg-unten .fg-block>h2{font-size:21px}
+}
+
+@media(max-width:800px),(max-height:520px) and (pointer:coarse){
+ .fg-tabs{margin-bottom:14px}
+ .fg-kopfteil{padding:14px 16px 0 6px;gap:8px}.fg-kopfteil .figur{flex-basis:96px;width:96px}.fg-kopfteil>div{padding-bottom:14px}.fg-kopfteil h2{font-size:23px!important}
+ .fg-schritt{scroll-margin-top:74px}
+ .fg-kopf button{padding:9px 14px 9px 11px;gap:12px}.fg-inhalt{padding:4px 14px 16px}
+ .fg-schritt.offen .fg-titel{font-size:22px}
+ .fg-los .knopf{width:100%}
+ .fg-block .aufklapp-inhalt{padding:10px}.fg-block .fg-inhalt{padding-inline:12px}
+}
+@media(max-width:560px){
+ .fg-kopie{grid-template-columns:minmax(0,1fr)}.fg-kopie-knoepfe{grid-column:1;grid-row:auto;justify-content:stretch;margin-top:7px}.fg-kopie-knoepfe button{flex:1 1 0;padding-inline:8px}
+ .fg-skizze{padding:9px}.fg-skizze-zeile{flex-wrap:wrap;position:relative;padding:7px 8px}.fg-skizze-name{flex:1 1 100%}.fg-skizze-zeile.an::after{position:absolute;right:8px;top:6px;padding:2px 8px}
+ .fg-vergleich,.fg-mod{grid-template-columns:minmax(0,1fr)}
+ .fg-fuss>*{flex:1 1 130px;justify-content:center}
+}
+@media(prefers-reduced-motion:reduce){.fg-balken span{transition:none}}
+html[data-reduced-motion=true] .fg-balken span{transition:none}

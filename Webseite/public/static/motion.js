@@ -6,10 +6,10 @@ const systemReduce=matchMedia('(prefers-reduced-motion:reduce)');
 const calm=()=>systemReduce.matches||root.dataset.reducedMotion==='true';
 
 /* Theme colour of the browser/status bar follows the chosen look. */
-const themeColors={retro:'#e3e4de',dark:'#0c0d13',midnight:'#0d1424',graphite:'#1c1d20',paper:'#f6f3ea'};
+const themeColors={retro:'#d9dcd6',dark:'#0c0d13',midnight:'#0d1424',graphite:'#1c1d20',paper:'#f6f3ea'};
 const themeMeta=document.querySelector('meta[name=theme-color]');
 function syncThemeColor(){const bg=getComputedStyle(document.body).backgroundColor;if(themeMeta)themeMeta.content=(bg&&bg!=='rgba(0, 0, 0, 0)')?bg:(themeColors[root.dataset.theme]||'#263c3d');}
-new MutationObserver(syncThemeColor).observe(root,{attributes:true,attributeFilter:['data-theme']});
+new MutationObserver(syncThemeColor).observe(root,{attributes:true,attributeFilter:['data-theme','class']});
 addEventListener('load',syncThemeColor);
 
 /* Page entrance: animate only when page, bot or server changes, not on background refreshes. */
@@ -37,7 +37,7 @@ function countUp(){
 
 /* Ripple on tap/click. */
 document.addEventListener('pointerdown',e=>{
- const target=e.target.closest('button,.nav-link,.feature-card,.mobile-tab');if(!target||calm()||target.disabled)return;
+ const target=e.target.closest('.primary,.start-karte');if(!target||calm()||target.disabled)return;
  const rect=target.getBoundingClientRect(),size=Math.max(rect.width,rect.height);
  if(getComputedStyle(target).position==='static')target.style.position='relative';
  target.style.overflow='hidden';
@@ -51,8 +51,8 @@ new MutationObserver(list=>{for(const m of list){const b=m.target;if(b.tagName!=
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(b)b.dataset.mkClicked=String(Date.now());},true);
 
 /* Refresh button spins while loading. */
-const refresh=document.querySelector('#refresh');
-if(refresh){refresh.innerHTML='<span class="mk-refresh-icon" aria-hidden="true">↻</span> Aktualisieren';refresh.addEventListener('click',()=>{refresh.classList.add('spinning');setTimeout(()=>refresh.classList.remove('spinning'),900);});}
+const refreshButton=document.querySelector('#refresh');
+refreshButton?.addEventListener('click',()=>{refreshButton.classList.add('spinning');setTimeout(()=>refreshButton.classList.remove('spinning'),900);});
 
 /* Toast: slide out instead of vanishing; tap or swipe to dismiss. */
 const toast=document.querySelector('#toast');let hiding=false;

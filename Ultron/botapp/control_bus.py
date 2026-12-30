@@ -11,13 +11,17 @@ from pathlib import Path
 from .dashboard_auth import DashboardAuth, AuthorizationError, authorize_action
 
 OWNER_ID = 965593518745731152
+# Settings wait until the bot is back. Everything else (moderation, sending, XP) must happen now or not at all.
+ACTION_EXPIRES, SETTINGS_EXPIRE = 300, 7 * 24 * 3600
 
 
 def control_path():
-    folder = Path(os.environ.get("DCBOTS_DASHBOARD_DIR", str(Path.home() / ".mittelkap" / "dcbots" / "dashboard")))
+    # The home folder is only looked up when needed; a supervised process may not have one.
+    folder = Path(os.environ.get("DCBOTS_DASHBOARD_DIR") or Path.home() / ".mittelkap" / "dcbots" / "dashboard")
     if not folder.is_absolute():
         raise ValueError("Dashboard-Ablage muss ein absoluter Pfad sein.")
-    folder.mkdir(parents=True, exist_ok=True)
+    # Passwords (as hashes) and sessions live here: other accounts of the same Linux computer stay outside.
+    folder.mkdir(mode=0o700 if os.name == "posix" else 0o777, parents=True, exist_ok=True)
     return folder / "control.sqlite"
 
 
@@ -60,6 +64,27 @@ class ControlBus:
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO dashboard_snapshots VALUES (?,?,?)", (bot, time.time(), json.dumps(wire(payload), ensure_ascii=False)))
 
+    def mark_offline(self, bot):
+        """Keep the last known servers and settings, so the website stays readable while a bot is off."""
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            row = self.db.execute("SELECT payload FROM dashboard_snapshots WHERE bot=?", (bot,)).fetchone()
+            payload = {**(json.loads(row[0]) if row else {"guilds": []}), "online": False}
+            self.db.execute("INSERT OR REPLACE INTO dashboard_snapshots VALUES (?,?,?)", (bot, time.time(), json.dumps(payload, ensure_ascii=False)))
+
+    def waiting_settings(self, bot):
+        """(guild, patch) of every saved change the bot still has to take over, oldest first."""
+        result = []
+        for row in self.db.execute("SELECT guild,kind,payload,actor_id,actor_version FROM dashboard_actions WHERE bot=? AND kind='settings' AND status='pending' AND created>=? ORDER BY rowid",
+                                   (bot, time.time()-SETTINGS_EXPIRE)).fetchall():
+            action = {**dict(row), "payload": json.loads(row["payload"])}
+            try:
+                self.authorize_queued(action)
+            except ValueError:
+                continue  # The bot will refuse this one, so nobody should see it as saved.
+            result.append((action["guild"], action["payload"]["patch"]))
+        return result
+
     def snapshots(self):
         return [{"bot": r["bot"], "updated": r["updated"], **json.loads(r["payload"])} for r in self.db.execute("SELECT * FROM dashboard_snapshots ORDER BY bot")]
 
@@ -91,9 +116,10 @@ class ControlBus:
     def claim(self, bot):
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
-            self.db.execute("UPDATE dashboard_actions SET status='expired',result=?,updated=? WHERE status='pending' AND created<?",
-                            (json.dumps({"text": "Auftrag abgelaufen. Bot war nicht rechtzeitig verfügbar."}), time.time(), time.time()-300))
-            row = self.db.execute("SELECT * FROM dashboard_actions WHERE bot=? AND status='pending' ORDER BY created LIMIT 1", (bot,)).fetchone()
+            self.db.execute("UPDATE dashboard_actions SET status='expired',result=?,updated=? WHERE status='pending' AND created<CASE kind WHEN 'settings' THEN ? ELSE ? END",
+                            (json.dumps({"text": "Auftrag abgelaufen. Bot war nicht rechtzeitig verfügbar."}), time.time(), time.time()-SETTINGS_EXPIRE, time.time()-ACTION_EXPIRES))
+            # Order of arrival, not the clock: two changes may share a time stamp and the clock may be set back.
+            row = self.db.execute("SELECT * FROM dashboard_actions WHERE bot=? AND status='pending' ORDER BY rowid LIMIT 1", (bot,)).fetchone()
             if row:
                 self.db.execute("UPDATE dashboard_actions SET status='running',updated=? WHERE id=?", (time.time(), row["id"]))
                 return {**dict(row), "payload": json.loads(row["payload"])}

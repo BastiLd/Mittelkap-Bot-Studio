@@ -6,31 +6,34 @@ const sidebar=document.querySelector('.sidebar'),small=matchMedia('(max-width:80
 const standaloneApp=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const reduce=()=>matchMedia('(prefers-reduced-motion:reduce)').matches||document.documentElement.dataset.reducedMotion==='true';
 
-/* Bottom bar with the most used pages plus the full menu. */
-const dock=document.createElement('nav');dock.className='mobile-bottom-bar';dock.setAttribute('aria-label','Schnellnavigation');
-const TABS=[['overview','◫','Übersicht'],['embeds','✧','Nachrichten'],['members','♧','Mitglieder'],['moderation','◇','Moderation']];
-dock.innerHTML=TABS.map(([key,icon,label])=>`<a class="mobile-tab" data-tab="${key}" href="#${key}"><span class="mobile-tab-icon" aria-hidden="true">${icon}</span><span class="mobile-tab-label">${label}</span></a>`).join('');
-document.querySelector('#app').append(dock);
-const toggle=document.createElement('button');toggle.type='button';toggle.className='mobile-menu mobile-tab';toggle.innerHTML='<span class="mobile-tab-icon" aria-hidden="true">☰</span><span class="mobile-tab-label">Menü</span>';toggle.setAttribute('aria-label','Navigation öffnen');toggle.setAttribute('aria-expanded','false');sidebar.id='mobile-navigation';toggle.setAttribute('aria-controls',sidebar.id);dock.append(toggle);
+/* Untere Leiste: je Bereich die wichtigsten Seiten plus das Menü. */
+const dock=document.createElement('nav');dock.className='mobile-bottom-bar';dock.setAttribute('aria-label','Schnellauswahl');
+const DOCK={allgemein:['home','overview','social','access'],discord:['overview','commands','members','moderation'],social:['social','social-befehle','social-gewinnspiel','social-chat']};
+const KURZ={overview:'Discord',social:'Social','social-gewinnspiel':'Gewinnen','social-chat':'Chat',access:'Konto'};
+const toggle=document.createElement('button');toggle.type='button';toggle.className='mobile-menu mobile-tab';toggle.innerHTML=`<span class="mobile-tab-icon">${svgIcon('<path d="M4 7h16M4 12h16M4 17h16"/>')}</span><span class="mobile-tab-label">Menü</span>`;toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','Menü öffnen');
+document.querySelector('#app').append(dock);let dockStand='';
 function syncTabs(){
- const allowed=new Set([...document.querySelectorAll('#navigation .nav-link')].map(a=>a.getAttribute('href').slice(1)));
- const current=(location.hash.slice(1)||'overview');
- dock.querySelectorAll('[data-tab]').forEach(a=>{a.hidden=allowed.size>0&&!allowed.has(a.dataset.tab);const on=a.dataset.tab===current;a.classList.toggle('active',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
- toggle.classList.toggle('active',!TABS.some(([k])=>k===current));
+ const keys=(DOCK[ansicht]||DOCK.allgemein).filter(k=>pageAllowed(k)),stand=ansicht+keys.join();
+ if(stand!==dockStand){dockStand=stand;dock.innerHTML=keys.map(k=>`<a class="mobile-tab" data-tab="${k}" href="#${k}"><span class="mobile-tab-icon">${studioIcon(k)}</span><span class="mobile-tab-label">${esc(ansicht===pages[k].bereich&&k==='overview'?'Übersicht':ansicht===pages[k].bereich&&k==='social'?'Übersicht':KURZ[k]||pages[k].label)}</span></a>`).join('');dock.append(toggle);}
+ // In „Allgemein“ leuchtet auf einer Unterseite der Bereich, zu dem sie gehört.
+ const hier=keys.includes(page)?page:ansicht==='allgemein'&&pages[page].bereich!=='allgemein'?BEREICHE[pages[page].bereich].start:'';
+ dock.querySelectorAll('[data-tab]').forEach(a=>{const on=a.dataset.tab===hier;a.classList.toggle('active',on);if(on)a.setAttribute('aria-current',hier===page?'page':'true');else a.removeAttribute('aria-current');});
+ toggle.classList.toggle('active',!keys.includes(hier));
 }
-new MutationObserver(syncTabs).observe(document.querySelector('#navigation'),{childList:true});addEventListener('hashchange',syncTabs);
+document.addEventListener('seite',syncTabs);
 
 const close=document.createElement('button');close.type='button';close.className='mobile-close quiet';close.textContent='×';close.setAttribute('aria-label','Navigation schließen');sidebar.prepend(close);
 const backdrop=document.createElement('button');backdrop.type='button';backdrop.className='mobile-backdrop';backdrop.setAttribute('aria-label','Navigation schließen');backdrop.tabIndex=-1;document.body.append(backdrop);
+const dahinter=[document.querySelector('.main-wrap'),dock];
 function setOpen(open,focus=true){
  sidebar.style.transform='';sidebar.style.transition='';backdrop.style.opacity='';
- document.body.classList.toggle('mobile-nav-open',open&&small.matches);toggle.setAttribute('aria-expanded',String(open&&small.matches));sidebar.inert=small.matches&&!open;
+ document.body.classList.toggle('mobile-nav-open',open&&small.matches);toggle.setAttribute('aria-expanded',String(open&&small.matches));sidebar.inert=small.matches&&!open;dahinter.forEach(e=>e.inert=small.matches&&open);
  if(!focus)return;if(open&&small.matches)close.focus({preventScroll:true});else if(small.matches)toggle.focus({preventScroll:true});
 }
 toggle.onclick=()=>setOpen(!document.body.classList.contains('mobile-nav-open'));close.onclick=backdrop.onclick=()=>setOpen(false);
 sidebar.addEventListener('click',e=>{if(e.target.closest('nav a')&&small.matches)setOpen(false,false);});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('mobile-nav-open'))setOpen(false);});
-small.addEventListener('change',()=>{document.body.classList.remove('mobile-nav-open');sidebar.inert=small.matches;toggle.setAttribute('aria-expanded','false');});sidebar.inert=small.matches;
+small.addEventListener('change',()=>{document.body.classList.remove('mobile-nav-open');sidebar.inert=small.matches;dahinter.forEach(e=>e.inert=false);toggle.setAttribute('aria-expanded','false');});sidebar.inert=small.matches;
 
 /* Gestures --------------------------------------------------------------- */
 const isOpen=()=>document.body.classList.contains('mobile-nav-open');
@@ -82,7 +85,7 @@ const pull={
  async release(){
   if(this.distance<THRESHOLD)return this.reset();
   ptr.classList.add('loading');ptr.classList.remove('ready');ptr.style.transform='translateY(30px)';ptr.firstChild.textContent='↻';
-  try{if(typeof refresh==='function'&&appVisible())await refresh(true);else location.reload();}catch(e){if(typeof toast==='function')toast(e.message,true);}
+  try{if(typeof refresh==='function'&&appVisible()){if(ungespeichert()&&!await darfWeg())return this.reset();await refresh(true);}else location.reload();}catch(e){if(typeof toast==='function')toast(e.message,true);}
   setTimeout(()=>this.reset(),300);
  },
  reset(){this.distance=0;ptr.classList.remove('loading','ready');ptr.style.opacity='0';ptr.style.transform='';ptr.firstChild.textContent='↓';}
@@ -92,12 +95,12 @@ const pull={
 let hiddenAt=0;
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){hiddenAt=Date.now();return;}
- if(Date.now()-hiddenAt>30000&&appVisible()&&typeof refresh==='function'){const overview=['','#overview'].includes(location.hash);refresh(overview).catch(()=>{});}
+ if(Date.now()-hiddenAt>30000&&appVisible()&&typeof refresh==='function'){refresh(!ungespeichert()&&['home','overview'].includes(page)).catch(()=>{});}
 });
 
 /* Home screen / install ----------------------------------------------------- */
-const install=document.createElement('button');install.type='button';install.className='quiet install-button';install.textContent='▣ Auf den Home-Bildschirm';document.querySelector('.page-footer').before(install);let promptEvent;
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptEvent=e;});install.onclick=async()=>{if(promptEvent){await promptEvent.prompt();promptEvent=null;return;}window.studioHelp?.show('Bot-Studio als Handy-Web-App',['iPhone / iPad: Öffne diese Seite in Safari. Tippe auf Teilen (Quadrat mit Pfeil) und anschließend auf „Zum Home-Bildschirm“. Aktiviere „Als Web-App öffnen“, falls diese Auswahl angezeigt wird.','Android: Öffne diese Seite in Chrome. Im Menü mit den drei Punkten findest du „App installieren“ oder „Zum Startbildschirm hinzufügen“.','Nutze dafür die HTTPS-Adresse deines Bot-Studios (zum Beispiel die Tailscale-Adresse). Das Handy braucht Zugriff auf deinen Server, dein normales Website-Konto bleibt erforderlich.','In der Web-App aktualisierst du die Daten, indem du oben auf der Seite nach unten ziehst. Vom linken Rand nach rechts wischen öffnet das Menü, über die Überschrift wischen wechselt zwischen Jarvis und Ultron.']);};
+const install=document.createElement('button');install.type='button';install.className='quiet install-button';install.textContent='Als App aufs Handy';install.id='install-app';document.addEventListener('seite',e=>{if(e.detail==='access'&&!standalone)setTimeout(()=>$('#content').append(install),400);});let promptEvent;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptEvent=e;});install.onclick=async()=>{if(promptEvent){await promptEvent.prompt();promptEvent=null;return;}window.studioHelp?.show('Als App aufs Handy',['iPhone: Öffne diese Seite in Safari. Drück auf „Teilen“, das ist das Quadrat mit dem Pfeil. Wähle dann „Zum Home-Bildschirm“.','Android: Öffne diese Seite in Chrome. Drück auf die drei Punkte. Wähle dann „App installieren“ oder „Zum Startbildschirm hinzufügen“.','Danach öffnest du die Seite wie jede andere App. Dein Name und dein Passwort bleiben gleich.','Zieh die Seite nach unten, um sie neu zu laden. Wisch nach rechts, um das Menü zu öffnen.']);};
 const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 if(standalone){install.hidden=true;document.documentElement.classList.add('is-standalone');}
 if('serviceWorker' in navigator&&window.isSecureContext){addEventListener('load',()=>navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{}));}

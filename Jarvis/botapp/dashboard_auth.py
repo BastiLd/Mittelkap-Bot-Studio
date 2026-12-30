@@ -37,6 +37,11 @@ PERMISSION_CATALOG = [
     ("moderate.kick", "Mitglieder vom Server entfernen", "Moderation"),
     ("moderate.untimeout", "Stummschaltungen aufheben", "Moderation"),
     ("moderate.reinvite", "Mitglieder erneut einladen", "Moderation"),
+    ("social.view", "Social Media ansehen: Chat, Befehle und Verlauf", "Social Media"),
+    ("social.edit", "Befehle, Links, Texte und Schutz im Live-Chat ändern", "Social Media"),
+    ("social.moderate", "Leute im Live-Chat pausieren oder entfernen", "Social Media"),
+    ("social.giveaway", "Gewinnspiele im Live-Chat starten und auslosen", "Social Media"),
+    ("social.connect", "Twitch- und YouTube-Konten verbinden und trennen", "Social Media"),
     ("users.create", "Normale Webkonten anlegen", "Webkonten verwalten"),
     ("users.edit", "Anzeigenamen normaler Webkonten ändern", "Webkonten verwalten"),
     ("users.password", "Passwörter normaler Webkonten zurücksetzen", "Webkonten verwalten"),
@@ -363,7 +368,7 @@ def filter_snapshots(snapshots, user):
     editable = {key for key, permission in SETTING_PERMISSIONS.items() if has(user, permission)}
     readable = set(SETTING_PERMISSIONS) | OWNER_SETTINGS if has(user, "view.settings") else editable
     for raw in snapshots:
-        bot = {key: raw[key] for key in ("bot", "updated", "online", "name", "owner_id") if key in raw}
+        bot = {key: raw[key] for key in ("bot", "updated", "online", "name", "owner_id", "waiting") if key in raw}
         bot["guilds"] = []
         if readable:
             bot["schema"] = {key: value for key, value in raw.get("schema", {}).items() if key in readable}
@@ -371,7 +376,7 @@ def filter_snapshots(snapshots, user):
             if any(has(user, permission) for permission in permissions) or has(user, "view.settings"):
                 bot[key] = copy.deepcopy(raw.get(key, {}))
         for source in raw.get("guilds", []):
-            guild = {key: source[key] for key in ("id", "name", "icon", "owner_present") if key in source}
+            guild = {key: source[key] for key in ("id", "name", "icon", "owner_present", "example") if key in source}
             if readable:
                 guild["settings"] = {key: copy.deepcopy(value) for key, value in source.get("settings", {}).items() if key in readable}
             if has(user, "view.analytics"):

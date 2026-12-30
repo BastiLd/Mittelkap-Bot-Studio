@@ -5,7 +5,7 @@
 /* Start-up error screen (also visible without motion) */
 .boot-error{position:fixed;inset:0;display:grid;place-items:center;padding:max(20px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));background:var(--bg);z-index:200}
 .boot-error-card{width:min(460px,100%);background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:30px 26px;box-shadow:0 20px 60px #0003}
-.boot-error-card h1{font-size:clamp(24px,6vw,32px)}.boot-error-card p{overflow-wrap:anywhere}.boot-error-card .brand-mark{margin-bottom:18px}
+.boot-error-card h1{font-size:clamp(24px,6vw,32px)}.boot-error-card p{overflow-wrap:anywhere}
 
 /* Ripple + pull-to-refresh + swipe hint elements */
 .mk-ripple{position:absolute;border-radius:50%;pointer-events:none;background:currentColor;opacity:.18;transform:scale(0);animation:mk-ripple .55s var(--mk-ease) forwards}
@@ -22,34 +22,28 @@
   & #content .bar>span{animation:mk-grow 1s var(--mk-ease) both;animation-delay:calc(var(--mk-i,0) * 60ms + .15s);transform-origin:left}
 
   /* Buttons: press, hover, busy */
-  & button,& .button-row a{position:relative;overflow:hidden;transition:background .18s,color .18s,border-color .18s,box-shadow .2s,transform .18s var(--mk-spring)}
-  & button:not(:disabled):active{transform:scale(.96)}
+  /* Nur der Übergang, keine Lage: Mit position:relative rutschen feste Knöpfe (Frag Jarvis, Menü schließen) von ihrem Platz. */
+  & button,& .button-row a{transition:background .18s,color .18s,border-color .18s,box-shadow .2s,transform .18s var(--mk-spring)}
+  & .is-busy{position:relative}
   & button.primary:not(:disabled):hover{box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 30%,transparent)}
   & button.is-busy{color:transparent!important}
   & button.is-busy::after{content:"";position:absolute;inset:50% auto auto 50%;width:16px;height:16px;margin:-8px;border-radius:50%;border:2px solid var(--text);border-right-color:transparent;animation:mk-spin .7s linear infinite}
   & button.primary.is-busy::after{border-color:var(--surface);border-right-color:transparent}
   & #refresh.spinning{pointer-events:none}
-  & #refresh.spinning .mk-refresh-icon{animation:mk-spin .8s linear infinite}
-  & .mk-refresh-icon{display:inline-block}
 
   /* Navigation */
-  & .nav-link{transition:background .2s,color .2s,transform .25s var(--mk-ease),box-shadow .2s}
+  /* Nur Farbe bewegen. Skalierte Schrift wird kurz dünn und wieder dick – das sah nach Flackern aus. */
+  & .nav-link{transition:background .18s,color .18s,box-shadow .18s}
   & .nav-link .icon{transition:transform .3s var(--mk-spring)}
-  & .nav-link:hover .icon{transform:scale(1.15) rotate(-6deg)}
-  & .nav-link.active{animation:mk-pop .35s var(--mk-spring)}
   & body.mobile-nav-open .sidebar .nav-link{animation:mk-slide-in .4s var(--mk-ease) both;animation-delay:calc(var(--mk-i,0) * 25ms + 60ms)}
   & .sidebar{transition:transform .38s var(--mk-ease)!important}
   & .mobile-backdrop{transition:opacity .3s}
   & .mobile-tab{transition:color .2s,transform .2s var(--mk-spring)}
   & .mobile-tab:active{transform:scale(.9)}
-  & .mobile-tab.active .mobile-tab-icon{animation:mk-pop .4s var(--mk-spring)}
 
   /* Cards and panels */
   & .feature-card,& .metric,& .bot-card,& .source-card,& .command-card,& .marketplace-card,& .design-card-preview{transition:transform .3s var(--mk-ease),box-shadow .3s,border-color .2s}
   & .bot-switch button{transition:background .25s var(--mk-ease),color .25s,box-shadow .25s,transform .2s var(--mk-spring)}
-  & .bot-switch button.selected{animation:mk-pop .35s var(--mk-spring)}
-  & .bot-switch button.selected .bot-dot{animation:mk-pulse 2.4s ease-in-out infinite}
-  & .badge:not(.offline){animation:mk-glow 2.8s ease-in-out infinite}
   & .metric.mk-enter>small{animation:mk-fade-up .5s var(--mk-ease) .25s both}
 
   /* Form controls */
@@ -73,14 +67,10 @@
   & .boot-error-card{animation:mk-rise .5s var(--mk-ease) both}
   & .mk-ptr{transition:opacity .2s,transform .2s var(--mk-ease)}
   & .mk-ptr.ready span{transform:rotate(180deg);transition:transform .25s var(--mk-spring)}
-  & .page-heading .eyebrow{animation:mk-fade-up .4s var(--mk-ease) both}
  }
  @media (hover:hover){
   html:not([data-reduced-motion="true"]){
    & .feature-card:hover,& .bot-card:hover,& .metric:hover,& .marketplace-card:hover{transform:translateY(-3px);box-shadow:0 10px 28px #0000001f}
-   & .nav-link:not(.active):hover{transform:translateX(3px)}
-   & button:not(:disabled):hover{transform:translateY(-1px)}
-   & button:not(:disabled):active{transform:scale(.96)}
   }
  }
 }
@@ -92,8 +82,6 @@
 @keyframes mk-spin{to{transform:rotate(360deg)}}
 @keyframes mk-pop{0%{transform:scale(.94)}60%{transform:scale(1.03)}100%{transform:scale(1)}}
 @keyframes mk-check{0%{transform:scale(.6)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
-@keyframes mk-pulse{0%,100%{box-shadow:0 0 0 0 currentColor}50%{box-shadow:0 0 0 4px transparent}}
-@keyframes mk-glow{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--good) 0%,transparent)}50%{box-shadow:0 0 0 3px color-mix(in srgb,var(--good) 18%,transparent)}}
 @keyframes mk-slide-in{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
 @keyframes mk-ripple{to{transform:scale(2.6);opacity:0}}
 @keyframes mk-toast-in{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}

@@ -34,7 +34,11 @@ def packlists(root=ROOT):
                 manager[path.relative_to(root).as_posix()] = path
         for leaf in FONT_FILES:
             manager[f"{name}/assets/fonts/{leaf}"] = root / name / "assets" / "fonts" / leaf
-    manager["Dashboard/server.py"] = web_folder / "server.py"
+    for path in sorted(web_folder.glob("*.py")):
+        manager["Dashboard/" + path.name] = path
+    manager["Chatbot/bot.py"] = root / "Chatbot" / "bot.py"
+    for path in files(root / "Chatbot" / "social", {".py"}):
+        manager[path.relative_to(root).as_posix()] = path
     frontend = {"index.html": web_folder / "static" / "index.html"}
     for path in files(web_folder / "static", STATIC_TYPES):
         relative = path.relative_to(web_folder).as_posix()

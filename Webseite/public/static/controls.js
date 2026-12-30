@@ -1,38 +1,187 @@
-/* Named selectors and community filters. IDs remain exact strings throughout. */
-let pickerSequence=0;
+/* Auswahl nach Namen (Kanäle, Rollen, Leute) und die Seite „Mitglieder“. Discord-IDs bleiben überall Text. */
+(function(){
+'use strict';
+
+/* --- Suche, die Tippfehler verzeiht --- */
+const glatt=text=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/([a-z])\1+/g,'$1');
+/* Zwei Schreibweisen: ü als „u“ und als „ue“. So passt „ankuendigung“ genauso wie „ankundigung“. */
+function schreibweisen(text){
+ const klein=String(text??'').normalize('NFKC').toLocaleLowerCase('de').replace(/ß/g,'ss');
+ return [...new Set([glatt(klein),glatt(klein.replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue'))])];
+}
+/* Wie viele Buchstaben sind anders, fehlen oder sind vertauscht? Bricht ab, sobald es mehr als „hoechstens“ sind. */
+function fehler(a,b,hoechstens){
+ if(Math.abs(a.length-b.length)>hoechstens)return hoechstens+1;
+ let vorvor=[],vor=Array.from({length:b.length+1},(_,i)=>i);
+ for(let i=1;i<=a.length;i++){
+  const zeile=[i];let klein=i;
+  for(let j=1;j<=b.length;j++){
+   let n=Math.min(vor[j]+1,zeile[j-1]+1,vor[j-1]+(a[i-1]===b[j-1]?0:1));
+   if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])n=Math.min(n,vorvor[j-2]+1);
+   zeile.push(n);klein=Math.min(klein,n);
+  }
+  if(klein>hoechstens)return hoechstens+1;
+  vorvor=vor;vor=zeile;
+ }
+ return vor[b.length];
+}
+function wortPasst(wort,text){
+ const stelle=text.indexOf(wort);if(stelle>=0)return stelle===0||/[^a-z0-9]/.test(text[stelle-1])?3:2;
+ const erlaubt=wort.length<4?0:wort.length<7?1:2;if(!erlaubt)return 0;
+ for(const w of text.split(/[^a-z0-9]+/)){
+  if(!w)continue;
+  for(let l=Math.max(2,wort.length-1);l<=wort.length+1&&l<=w.length+1;l++)if(fehler(wort,w.slice(0,l),erlaubt)<=erlaubt)return 1;
+ }
+ return 0;
+}
+/* 0 = passt nicht, 1 = ungefähr, 2 = kommt darin vor, 3 = Wortanfang. Jedes Wort der Suche muss passen. */
+function passt(suche,texte){
+ const ziel=Array.isArray(texte)?texte:schreibweisen(texte);let bestes=0;
+ for(const s of schreibweisen(suche)){
+  const woerter=s.split(/[^a-z0-9]+/).filter(Boolean);if(!woerter.length)continue;
+  for(const t of ziel)bestes=Math.max(bestes,Math.min(...woerter.map(w=>wortPasst(w,t))));
+ }
+ return bestes;
+}
+/* Gute Treffer zuerst. Ungefähre Treffer gibt es nur, wenn nichts genauer passt. */
+const merker=new WeakMap();
+function finde(liste,suche,text=x=>`${x.name||''} ${x.username||''} ${x.id}`){
+ const roh=String(suche||'').trim().toLocaleLowerCase('de');if(!roh)return liste;
+ // Andere Schriften und Emojis: einfach nachsehen, ob es im Namen vorkommt.
+ if(!schreibweisen(roh).some(s=>/[a-z0-9]/.test(s)))return liste.filter(x=>text(x).toLocaleLowerCase('de').includes(roh));
+ const treffer=[];
+ for(const x of liste){let t=merker.get(x);if(!t){t=schreibweisen(text(x));merker.set(x,t);}const s=passt(suche,t);if(s)treffer.push([x,s]);}
+ const genau=treffer.some(t=>t[1]>1);
+ return treffer.filter(t=>!genau||t[1]>1).sort((a,b)=>b[1]-a[1]).map(t=>t[0]);
+}
+
+/* --- Zeichen und kleine Texte --- */
+const LUPE=svgIcon('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),KREUZ=svgIcon('<path d="m7 7 10 10M17 7 7 17"/>'),PLUS=svgIcon('<path d="M12 5v14M5 12h14"/>');
+function suchfeld({id,label,platzhalter='',klasse=''}){return `<div class="ds-suche ${klasse}">${LUPE}<input type="search" id="${esc(id)}" aria-label="${esc(label)}" placeholder="${esc(platzhalter||label)}" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search"></div>`;}
+function kanalName(ch){
+ if(!ch)return '';
+ const eltern=String(ch.type||'').includes('thread')&&(guild()?.channels||[]).find(c=>String(c.id)===String(ch.parent));
+ return eltern?`${eltern.name} › ${ch.name}`:'#'+ch.name;
+}
+function wahlName(art,x,id){
+ if(!x)return `${{kanal:'Kanal',rolle:'Rolle',person:'Person'}[art]} …${String(id).slice(-4)}`;
+ const name=art==='kanal'?kanalName(x):(art==='person'?sichtbar(x.name)||x.username:x.name)||`ohne Namen …${String(id).slice(-4)}`;
+ return idFirst()?`${id} · ${name}`:name;
+}
+
+/* --- Auswahl nach Namen: gewählte Einträge als kleine Schilder, dazu eine Liste mit Suche ---
+   gewaehlt ist ein Set mit IDs als Text und wird direkt geändert; melden() sagt, dass sich etwas geändert hat. */
+const ART={
+ kanal:{hin:'Kanal auswählen',suche:'Kanal suchen',nix:'Diesen Kanal gibt es nicht.',fehlt:'Kanal nicht dabei?',hilfe:'Link zum Kanal oder die Kanal-ID'},
+ rolle:{hin:'Rolle auswählen',suche:'Rolle suchen',nix:'Diese Rolle gibt es nicht.'},
+ person:{hin:'Person auswählen',suche:'Name eintippen',nix:'Niemand mit diesem Namen gefunden.'}
+};
+const HOECHSTENS=60;
+function auswahlFeld(ziel,{art,liste,gewaehlt,leerText='',offen=false,gesperrt=false,vonHand=false,melden=()=>{}}){
+ const t=ART[art],nr=feldId('wahl');
+ ziel.innerHTML=`<div class="wahl ${offen?'wahl-offen':''}"><div class="wahl-chips"></div>${gesperrt?'':`${offen?'':`<button type="button" class="wahl-auf" aria-expanded="false" aria-controls="${nr}">${PLUS}<span>${t.hin}</span></button>`}
+ <div class="wahl-feld" id="${nr}" ${offen?'':'hidden'}>${suchfeld({id:nr+'-s',label:t.suche})}<div class="wahl-liste" role="group" aria-label="${t.hin}"></div>
+ ${vonHand?`<details class="wahl-hand"><summary>${t.fehlt}</summary><div class="wahl-hand-zeile"><input type="text" class="wahl-id" aria-label="${t.hilfe}" placeholder="${t.hilfe}" autocomplete="off"><button type="button" class="quiet wahl-dazu">Dazu</button></div></details>`:''}
+ ${offen?'':'<button type="button" class="wahl-zu">Fertig</button>'}</div>`}</div>`;
+ const kasten=ziel.firstElementChild,q=s=>kasten.querySelector(s);
+ const eintrag=id=>liste.find(x=>String(x.id)===id);
+ function schilder(){
+  q('.wahl-chips').innerHTML=[...gewaehlt].map(id=>`<span class="wahl-chip"><span>${esc(wahlName(art,eintrag(id),id))}</span>${gesperrt?'':`<button type="button" data-weg="${esc(id)}" aria-label="${esc(wahlName(art,eintrag(id),id))} wegnehmen">${KREUZ}</button>`}</span>`).join('')||(leerText?`<span class="wahl-leer">${esc(leerText)}</span>`:'');
+ }
+ function geaendert(){schilder();melden();}
+ function malen(){
+  const treffer=finde(liste,q('.ds-suche input').value),zeigen=treffer.slice(0,HOECHSTENS);
+  q('.wahl-liste').innerHTML=zeigen.map(x=>`<label class="wahl-eintrag"><input type="checkbox" data-id="${esc(x.id)}" ${gewaehlt.has(String(x.id))?'checked':''}><span>${esc(wahlName(art,x,x.id))}</span>${art==='person'&&x.username&&x.username!==String(x.name).toLowerCase()?`<small>${esc(x.username)}</small>`:''}</label>`).join('')||`<p class="wahl-nix">${t.nix}</p>`;
+  if(treffer.length>zeigen.length)q('.wahl-liste').insertAdjacentHTML('beforeend',`<p class="wahl-nix">Noch ${number(treffer.length-zeigen.length)} weitere. Tipp den Namen ein, dann findest du sie.</p>`);
+ }
+ schilder();if(gesperrt)return {malen:schilder};
+ if(offen)malen();
+ const auf=q('.wahl-auf');
+ function klappen(an){q('.wahl-feld').hidden=!an;auf.setAttribute('aria-expanded',String(an));if(an){malen();if(matchMedia('(hover:hover)').matches)q('.ds-suche input').focus({preventScroll:true});}else auf.focus({preventScroll:true});}
+ if(auf){auf.onclick=()=>klappen(q('.wahl-feld').hidden);q('.wahl-zu').onclick=()=>klappen(false);}
+ q('.ds-suche input').oninput=malen;
+ q('.ds-suche input').onkeydown=e=>{
+  if(e.key==='Enter'){e.preventDefault();const erste=q('.wahl-eintrag input');if(erste&&e.target.value.trim()){erste.click();e.target.select();}}
+  if(e.key==='Escape'&&auf){e.preventDefault();klappen(false);}
+ };
+ kasten.addEventListener('change',e=>{const id=e.target.dataset?.id;if(!id)return;e.stopPropagation();e.target.checked?gewaehlt.add(id):gewaehlt.delete(id);geaendert();});
+ kasten.addEventListener('click',e=>{const b=e.target.closest('[data-weg]');if(!b)return;gewaehlt.delete(b.dataset.weg);const box=kasten.querySelector(`[data-id="${CSS.escape(b.dataset.weg)}"]`);if(box)box.checked=false;geaendert();(q('.wahl-chip button')||auf||q('.ds-suche input')).focus({preventScroll:true});});
+ if(vonHand){
+  const dazu=()=>{
+   const roh=q('.wahl-id').value.trim(),link=roh.match(/^https:\/\/discord\.com\/channels\/(\d+)\/(\d+)(?:\/\d+)?$/);
+   if(link&&link[1]!==guildId){toast('Dieser Link gehört zu einem anderen Server.',true);return;}
+   const id=link?link[2]:roh;if(!/^\d{15,22}$/.test(id)){toast('Das ist kein Kanal-Link. Er beginnt mit https://discord.com/channels/',true);return;}
+   gewaehlt.add(id);q('.wahl-id').value='';malen();geaendert();
+  };
+  q('.wahl-dazu').onclick=dazu;q('.wahl-id').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();dazu();}};
+ }
+ return {malen(){schilder();malen();}};
+}
+
+/* Macht aus einem Textfeld mit IDs eine Auswahl nach Namen. Das Feld selbst bleibt (versteckt) im Formular. */
 function enhanceIdPickers(){
- for(const input of $$('input[name=allowed], #roles-form input')){
-  if(input.dataset.enhanced)continue;input.dataset.enhanced='true';
-  const kind=input.name==='allowed'?'channel':'role',items=(kind==='role'?guild()?.roles:guild()?.channels)||[];
-  const previous=input.closest('label');if(!previous)continue;
-  const caption=previous.childNodes[0]?.textContent.trim().replace('Kanal-IDs','Kanäle')||'Auswahl';
-  const group=document.createElement('fieldset');group.className='named-picker';
-  group.innerHTML=`<legend>${esc(caption)}</legend><p class="small">${kind==='channel'?'Ohne Auswahl ist der Befehl in allen Kanälen erlaubt.':'Rollen anhand ihres Namens auswählen. Namen und IDs bleiben gemeinsam sichtbar.'}</p><div class="picker-selection"></div><details><summary>Auswahl bearbeiten</summary><label class="picker-search-label">${kind==='role'?'Rolle':'Kanal'} suchen<input type="search" placeholder="Name oder ID" class="picker-search"></label><div class="picker-options"></div><details class="picker-manual"><summary>Fehlende ID ergänzen</summary><label>Discord-ID<input class="picker-manual-id" inputmode="numeric" placeholder="Nur wenn das Objekt noch nicht geladen ist"></label><button type="button" class="quiet picker-add">Ergänzen</button></details></details>`;
-  previous.replaceWith(group);input.type='hidden';group.append(input);
-  const selection=new Set(input.value.split(/[\s,;]+/).filter(Boolean));
-  const sync=()=>{input.value=[...selection].join(', ');$('.picker-selection',group).innerHTML=selection.size?[...selection].map(id=>`<div class="picker-chip">${identity(items.find(x=>String(x.id)===id)?.name,id)}<button type="button" class="picker-remove" data-remove-value="${esc(id)}" aria-label="Auswahl entfernen" ${input.disabled?'disabled':''}>×</button></div>`).join(''):'<span class="small muted">'+(kind==='channel'?'Alle Kanäle':'Keine Rolle ausgewählt')+'</span>';$$('[data-remove-value]',group).forEach(b=>b.onclick=()=>{selection.delete(b.dataset.removeValue);sync();draw();});};
-  const draw=()=>{const term=$('.picker-search',group).value.trim().toLocaleLowerCase('de');const matching=items.filter(x=>(x.name+' '+x.id).toLocaleLowerCase('de').includes(term));$('.picker-options',group).innerHTML=matching.slice(0,150).map(x=>`<div class="picker-option"><input type="checkbox" aria-label="${esc(x.name)} auswählen" data-value="${esc(x.id)}" ${selection.has(String(x.id))?'checked':''} ${input.disabled?'disabled':''}>${identity(x.name,x.id)}</div>`).join('')||'<p class="small">Kein passender Eintrag geladen.</p>';if(matching.length>150)$('.picker-options',group).insertAdjacentHTML('beforeend','<p class="small">Bitte die Suche eingrenzen, um weitere Treffer zu sehen.</p>');$$('input[data-value]',group).forEach(c=>c.onchange=()=>{c.checked?selection.add(c.dataset.value):selection.delete(c.dataset.value);sync();});};
-  $('.picker-search',group).oninput=draw;$('.picker-add',group).disabled=input.disabled;$('.picker-add',group).onclick=()=>{const field=$('.picker-manual-id',group),id=field.value.trim();if(!/^\d{15,22}$/.test(id)){toast('Bitte eine vollständige Discord-ID eingeben.',true);return;}selection.add(id);field.value='';sync();draw();};
-  sync();draw();
+ for(const input of $$('input[name=allowed]')){
+  const huelle=input.closest('.feld');if(input.dataset.enhanced||!huelle)continue;input.dataset.enhanced='true';
+  const liste=(guild()?.channels||[]).filter(c=>c.sendable||c.type==='forum');
+  // Die Beschriftung zeigt auf ein verstecktes Feld. Als <label> würde ein Klick darauf ins Leere gehen.
+  const label=$('label',huelle),titel=document.createElement('span');titel.className='feld-name';titel.id=feldId('titel');titel.textContent=label.textContent;label.replaceWith(titel);
+  input.type='hidden';input.removeAttribute('aria-describedby');
+  const platz=document.createElement('div');platz.setAttribute('role','group');platz.setAttribute('aria-labelledby',titel.id);input.after(platz);
+  const gewaehlt=new Set(input.value.split(/[\s,;]+/).filter(Boolean));
+  auswahlFeld(platz,{art:'kanal',liste,gewaehlt,gesperrt:input.disabled,vonHand:true,leerText:'In allen Kanälen',
+   melden(){input.value=[...gewaehlt].join(', ');input.dispatchEvent(new Event('change',{bubbles:true}));}});
  }
 }
 
-function memberMatches(member,query,roleIds,category,mode='any'){
- const names=(member.name||'')+' '+(member.username||'')+' '+member.id;
- if(query&&!names.toLocaleLowerCase('de').includes(query))return false;
+/* --- Mitglieder --- */
+function memberMatches(member,roleIds,category,mode){
  if(category==='admins'&&!member.admin)return false;
  if(category==='bots'&&!member.bot)return false;
  if(category==='people'&&member.bot)return false;
  const owned=(member.role_ids||[]).map(String);
  return !roleIds.length||(mode==='all'?roleIds.every(id=>owned.includes(id)):roleIds.some(id=>owned.includes(id)));
 }
+const leute=n=>n===1?'1 Person':`${number(n)} Leute`;
 function communityMembers(){
- const g=guild(),selected=new Set();
- $('#content').innerHTML=`<section class="panel"><div class="panel-head"><div><h2>Deine Community finden</h2><p>Die Auswahl gilt für <strong>${esc(g.name)}</strong>. Standardmäßig werden alle Mitglieder angezeigt.</p></div><span class="badge">${number((g.members||[]).length)} geladen</span></div><div class="form-grid"><label>Mitglied oder Rolle suchen<input id="member-search" type="search" placeholder="Name oder vollständige ID"></label><label>Kategorie<select id="member-category"><option value="all">Alle Mitglieder</option><option value="admins">Nur Administratoren</option><option value="people">Nur Menschen</option><option value="bots">Nur Bots</option></select></label></div><div class="filter-heading"><h3>Nach Rollen filtern</h3><button id="role-filter-reset" type="button" class="quiet">Alle anzeigen</button></div><p class="small">Klicke eine oder mehrere Rollen an. „Administratoren“ richtet sich nach der Discord-Berechtigung, nicht nach dem Rollennamen.</p><div class="inline-fields"><label>Rollen suchen<input id="role-filter-search" type="search" placeholder="z. B. Moderator"></label><label>Bei mehreren Rollen<select id="role-match"><option value="any">Mindestens eine gewählte Rolle</option><option value="all">Alle gewählten Rollen</option></select></label></div><div id="role-filters" class="role-filters"></div><div id="selected-role-filters" class="identity-list"></div><p class="small" id="member-loading-note"></p></section><div class="grid-2"><section class="panel"><h2>Mitglieder <small id="member-count"></small></h2><div id="member-list"></div></section><section class="panel"><h2>Serverrollen <small id="role-count"></small></h2><div id="role-list"></div></section></div>`;
- const renderRoleFilters=()=>{const term=$('#role-filter-search').value.toLocaleLowerCase('de');$('#role-filters').innerHTML=(g.roles||[]).filter(r=>(r.name+' '+r.id).toLocaleLowerCase('de').includes(term)).map(r=>`<button type="button" class="role-filter ${selected.has(String(r.id))?'selected':''}" data-role-filter="${esc(r.id)}" aria-pressed="${selected.has(String(r.id))}" title="${esc(r.name)} · ${esc(r.id)}">${esc(currentUser?.preferences?.identity_order==='id'?r.id:r.name)} <small>${esc(currentUser?.preferences?.identity_order==='id'?r.name:r.id)}</small></button>`).join('');$$('[data-role-filter]').forEach(b=>b.onclick=()=>{const id=b.dataset.roleFilter;selected.has(id)?selected.delete(id):selected.add(id);renderRoleFilters();draw();});};
- const draw=()=>{const query=$('#member-search').value.trim().toLocaleLowerCase('de'),category=$('#member-category').value;const filtered=(g.members||[]).filter(m=>memberMatches(m,query,[...selected],category,$('#role-match').value));$('#member-list').innerHTML=filtered.map(m=>`<article class="entity-row">${identity(m.name,m.id)}<div class="member-tags">${m.admin?'<span>Administrator</span>':''}${m.bot?'<span>Bot</span>':''}${(m.role_ids||[]).filter(id=>String(id)!==String(g.id)).slice(0,5).map(id=>`<span>${esc((g.roles||[]).find(r=>String(r.id)===String(id))?.name||'Nicht verfügbare Rolle')}</span>`).join('')}</div></article>`).join('')||'<p>Keine Mitglieder passen zu dieser Auswahl.</p>';$('#member-count').textContent=filtered.length+' / '+(g.members||[]).length;
-  const roles=(g.roles||[]).filter(r=>(r.name+' '+r.id).toLocaleLowerCase('de').includes(query)&&(!selected.size||selected.has(String(r.id))));$('#role-list').innerHTML=roles.map(r=>`<div class="entity-row">${identity(r.name,r.id)}<small>${(g.members||[]).filter(m=>(m.role_ids||[]).map(String).includes(String(r.id))).length} geladene Mitglieder</small></div>`).join('')||'<p>Keine passenden Rollen.</p>';$('#role-count').textContent=roles.length+' / '+(g.roles||[]).length;$('#selected-role-filters').innerHTML=[...selected].map(id=>identity((g.roles||[]).find(r=>String(r.id)===id)?.name,id)).join('');
-  const total=g.member_count??g.stats?.members??(g.members||[]).length;$('#member-loading-note').textContent=(g.members||[]).length<total?`${(g.members||[]).length} von ${total} Mitgliedern geladen. Der Bot lädt die Servermitglieder nach; danach oben aktualisieren.`:'Alle derzeit vom Server gemeldeten Mitglieder sind geladen.';
- };
- $('#member-search').oninput=draw;$('#member-category').onchange=draw;$('#role-match').onchange=draw;$('#role-filter-search').oninput=renderRoleFilters;$('#role-filter-reset').onclick=()=>{selected.clear();$('#member-category').value='all';renderRoleFilters();draw();};renderRoleFilters();draw();
+ const g=guild(),alle=g.members||[],serverId=String(g.id),gewaehlt=new Set(),handy=matchMedia('(max-width:800px),(max-height:520px) and (pointer:coarse)').matches;
+ const rollen=(g.roles||[]).filter(r=>String(r.id)!==serverId),rolle=new Map(rollen.map(r=>[String(r.id),r])),anzahl=new Map();
+ for(const m of alle)for(const id of m.role_ids||[])anzahl.set(String(id),(anzahl.get(String(id))||0)+1);
+ const erste=handy?25:100;let zeigen=erste;
+ const gesamt=g.member_count??g.stats?.members??alle.length;
+ $('#content').innerHTML=`<div class="ds-mitglieder"><section class="panel ds-leute"><div class="ds-kopf">${suchfeld({id:'member-search',label:'Wen suchst du?',platzhalter:'Name eintippen'})}</div>
+ ${aufklapp('Filtern',`<div class="ds-stuecke" role="group" aria-label="Wen zeigen?">${[['all','Alle'],['people','Nur Menschen'],['bots','Nur Bots'],['admins','Nur Admins']].map(([v,l],i)=>`<label class="ds-stueck"><input type="radio" name="member-category" value="${v}" ${i?'':'checked'}><span>${l}</span></label>`).join('')}</div>
+  <p class="feld-name" id="rollen-filter">Nur Leute mit diesen Rollen</p><div id="role-filters" role="group" aria-labelledby="rollen-filter"></div>
+  <div id="role-match-zeile" class="ds-stuecke" role="group" aria-label="Bei mehreren Rollen" hidden>${[['any','Eine davon reicht'],['all','Alle Rollen zusammen']].map(([v,l],i)=>`<label class="ds-stueck"><input type="radio" name="role-match" value="${v}" ${i?'':'checked'}><span>${l}</span></label>`).join('')}</div>`,{klasse:'ds-filter',rechts:'<span id="filter-stand"></span>'})}
+ <p class="ds-treffer" role="status"><span id="member-count"></span> <button type="button" class="textknopf" id="role-filter-reset" hidden>Alle zeigen</button></p>
+ <ul id="member-list" class="ds-personen"></ul><button type="button" class="quiet ds-mehr" id="member-more" hidden>Mehr anzeigen</button>
+ ${alle.length<gesamt?`<p class="small muted" id="member-loading-note">Geladen sind ${number(alle.length)} von ${number(gesamt)} Leuten. Der Bot liest die Liste noch ein. Lade die Seite später neu.</p>`:''}</section>
+ <section class="panel ds-rollen"><h2>Rollen</h2><p class="small muted">Tipp auf eine Rolle. Dann siehst du nur diese Leute.</p><ul id="role-list"></ul></section></div>`;
+ const radio=name=>$(`input[name="${name}"]:checked`).value;
+ const wahl=auswahlFeld($('#role-filters'),{art:'rolle',liste:rollen,gewaehlt,leerText:'Alle Rollen',melden:neu});
+ function rollenListe(){
+  $('#role-list').innerHTML=rollen.map(r=>{const id=String(r.id),an=gewaehlt.has(id);return `<li><button type="button" class="ds-rolle ${an?'an':''}" data-rolle="${esc(id)}" aria-pressed="${an}"><span>${esc(r.name)}</span><small>${leute(anzahl.get(id)||0)}</small></button><button type="button" class="identity-id" data-copy-id="${esc(id)}" aria-label="Discord-ID von ${esc(r.name)} kopieren" title="Discord-ID kopieren">ID</button></li>`;}).join('')||'<li class="muted">Noch keine Rollen.</li>';
+ }
+ function malen(){
+  const suche=$('#member-search').value.trim(),art=radio('member-category'),modus=radio('role-match'),ids=[...gewaehlt];
+  const liste=finde(alle.filter(m=>memberMatches(m,ids,art,modus)),suche),filter=(art!=='all'?1:0)+ids.length;
+  $('#member-list').innerHTML=liste.slice(0,zeigen).map(m=>{
+   const eigene=(m.role_ids||[]).map(String).filter(id=>rolle.has(id)),nutzer=m.username&&m.username.toLowerCase()!==String(m.name).toLowerCase()?m.username:'';
+   return `<li><span class="ds-bild" aria-hidden="true">${esc(ersterBuchstabe(sichtbar(m.name)||m.username))}</span><div><div class="ds-person">${identity(sichtbar(m.name)||m.username,m.id)}${nutzer&&sichtbar(m.name)?`<small class="muted">${esc(nutzer)}</small>`:''}</div>${m.admin||m.bot||eigene.length?`<div class="ds-tags">${m.bot?'<span class="ds-tag ds-tag-bot">Bot</span>':''}${m.admin?'<span class="ds-tag ds-tag-admin">Admin</span>':''}${eigene.slice(0,4).map(id=>`<span class="ds-tag">${esc(rolle.get(id).name)}</span>`).join('')}${eigene.length>4?`<span class="ds-tag">+${eigene.length-4}</span>`:''}</div>`:''}</div></li>`;}).join('')||'<li class="ds-niemand">Hier ist niemand. Schreib den Namen anders oder nimm den Filter weg.</li>';
+  $('#member-count').textContent=liste.length===alle.length?`${leute(alle.length)}`:`${leute(liste.length)} von ${number(alle.length)}`;
+  $('#member-more').hidden=liste.length<=zeigen;$('#member-more').textContent=`Mehr anzeigen (noch ${number(liste.length-zeigen)})`;
+  $('#role-filter-reset').hidden=!filter&&!suche;$('#filter-stand').textContent=filter?(filter===1?'1 Filter an':`${filter} Filter an`):'';
+  $('#role-match-zeile').hidden=ids.length<2;
+ }
+ function neu(){zeigen=erste;rollenListe();malen();}
+ $('#member-search').oninput=()=>{zeigen=erste;malen();};
+ $$('input[type=radio]',$('#content')).forEach(r=>r.onchange=neu);
+ $('#member-more').onclick=()=>{zeigen+=100;malen();};
+ $('#role-list').onclick=e=>{const b=e.target.closest('[data-rolle]');if(!b)return;const id=b.dataset.rolle;gewaehlt.has(id)?gewaehlt.delete(id):gewaehlt.add(id);wahl.malen();neu();$(`[data-rolle="${CSS.escape(id)}"]`)?.focus({preventScroll:true});if(handy&&gewaehlt.has(id))$('.ds-leute').scrollIntoView({block:'start'});};
+ $('#role-filter-reset').onclick=()=>{gewaehlt.clear();$('#member-search').value='';$('input[name="member-category"][value=all]').checked=true;wahl.malen();neu();$('#member-search').focus({preventScroll:true});};
+ neu();
 }
+
+/* Von den anderen Discord-Seiten mitbenutzt (discord-seiten.js, xp.js). */
+enhanceIdPickers.teile={passt,suchfeld,auswahlFeld,kanalName,leute};
+Object.assign(window,{enhanceIdPickers,communityMembers});
+})();
