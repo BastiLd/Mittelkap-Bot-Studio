@@ -215,14 +215,14 @@ async function homeSeite(){
   pageAllowed('operator')?{ziel:'operator',thema:'allgemein',titel:'Operator',text:'Sehen, was andere gerade machen.',bild:['ultron','froh']}:{ziel:'hilfe',thema:'allgemein',titel:'Hilfe',text:'Alles einfach erklärt.',bild:['ultron','froh']}
  ].filter(x=>pageAllowed(x.ziel));
  const fehlt=offen.filter(([k])=>pageAllowed(k)),muss=fehlt.filter(x=>!x[4]);
- const allesAn=bots.every(b=>b.online)&&(!social||social.worker?.online),satz=muss.length>1?'Ein paar Dinge fehlen noch. Danach läuft alles.':muss.length?'Eine Sache fehlt noch. Danach läuft alles.':social&&!einer&&!fehlt.length?'Dein Kanal ist noch nicht verbunden. Das kann Basti machen.':can('social.view')&&!social?'Der Live-Chat-Bot antwortet gerade nicht. Schau gleich noch einmal.':allesAn?'Alles ist eingerichtet und läuft.':'Alles ist eingerichtet. Gerade sind aber nicht alle Bots an.';
+ const kann=['discord','social'].filter(bereichErlaubt);
+ const allesAn=bots.every(b=>b.online)&&(!social||social.worker?.online),satz=!zeilen.length&&!kann.length?'Für dich ist noch nichts freigegeben. Basti kann das ändern.':muss.length>1?'Ein paar Dinge fehlen noch. Danach läuft alles.':muss.length?'Eine Sache fehlt noch. Danach läuft alles.':social&&!einer&&!fehlt.length?'Dein Kanal ist noch nicht verbunden. Das kann Basti machen.':can('social.view')&&!social?'Der Live-Chat-Bot antwortet gerade nicht. Schau gleich noch einmal.':allesAn?'Alles ist eingerichtet und läuft.':'Alles ist eingerichtet. Gerade sind aber nicht alle Bots an.';
  // Was noch fehlt, bleibt eine ruhige Liste ohne Farbe.
  const wege=liste=>`<div class="wege wege-breit">${liste.map(([k,t,x,tab])=>`<a class="weg" href="#${k}" ${tab?`data-freigabe="${tab}"`:''}><span class="icon">${tab?plattformLogo(tab):studioIcon(k)}</span><span><strong>${esc(t)}</strong><small>${esc(x)}</small></span></a>`).join('')}</div>`;
- const kann=['discord','social'].filter(bereichErlaubt);
  $('#content').innerHTML=`<div class="home-kopf"><div><h2>Hallo ${esc(currentUser?.display_name||currentUser?.username||'')}!</h2><p>${satz}</p></div><div class="home-figuren">${figur('jarvis','hallo','Jarvis winkt')}${figur('ultron','hallo','Ultron winkt')}</div></div>
  ${fehlt.length?`<section class="home-fehlt"><h2>${muss.length?'Das fehlt noch':'Das geht auch noch'}</h2>${wege(fehlt)}</section>`:''}
  ${kann.length?`<section class="home-kann" id="h-kann"><h2>Das können Jarvis und Ultron</h2><p class="wer-was">${WER_WAS}</p><div class="grid-2">${kann.map(kannKarte).join('')}</div></section>`:''}
- <div class="grid-2"><section class="panel"><h2>So steht es gerade</h2><ul class="status-liste">${zeilen.join('')}</ul></section>
+ <div class="grid-2">${zeilen.length?`<section class="panel"><h2>So steht es gerade</h2><ul class="status-liste">${zeilen.join('')}</ul></section>`:''}
  ${schnell.length?`<section class="panel"><h2>Schnell erledigt</h2><div class="wege wege-zwei">${schnell.map(kachel).join('')}</div></section>`:''}</div>`;
 }
 $$('.bereich-knopf').forEach(b=>{const k=b.dataset.bereich,kurz=b.closest('.bereiche-oben')&&k==='social'?'Social':BEREICHE[k].label;b.innerHTML=`${bereichIcon(k)}<span>${esc(kurz)}</span>`;b.setAttribute('aria-label',BEREICHE[k].label);});

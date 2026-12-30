@@ -106,7 +106,7 @@ test('am Ende führt der Hauptknopf zum nächsten sinnvollen Schritt',()=>{
 });
 test('am Ende steht für beide, für Jarvis und für Ultron, was noch offen ist',()=>{
  const ende=(z,darf,seite)=>{const zeilen=abschluss(lage(z,darf),seite).zeilen;assert.deepEqual(zeilen.map(x=>x.wer),['beide','jarvis','ultron']);return zeilen.map(x=>[x.f,x.text,x.ziel]);};
- assert.deepEqual(ende('frisch'),[[false,'Freigeben und verbinden.','freigaben'],[false,'Bei !discord fehlt noch dein Link.','social-links'],[true,'Bereit.','']]);
+ assert.deepEqual(ende('frisch'),[[false,'Freigeben und verbinden.','freigaben'],[false,'Bei !discord fehlt noch dein Link.','social-links'],[true,'Ist eingeschaltet.','']]);
  assert.deepEqual(ende('eingetragen')[0],[false,'Du musst nur noch verbinden.','social-verbinden']);assert.deepEqual(ende('fertig').map(x=>x[0]),[true,true,true]);assert.equal(ende('fertig')[0][1],'Twitch und YouTube sind verbunden.');
  assert.deepEqual(ende('nurJarvis')[2],[false,'Ist aus. Einschalten geht unter „Verbinden“.','social-verbinden']);assert.deepEqual(ende('nurJarvis',RECHTE.schauen)[2],[false,'Ist aus. Basti kann ihn einschalten.','']);
  assert.match(ende('aufYoutubeNurJarvis')[2][1],/Auf YouTube ist er aus/);assert.match(ende('youtubeUndDaNurJarvis')[2][1],/^Ist aus/);

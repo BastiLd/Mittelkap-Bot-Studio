@@ -145,12 +145,12 @@ function abschluss(l,seiteErlaubt=()=>true){
   !l.jarvisAn?{wer:'jarvis',f:false,ziel:l.darf.bots&&'social-verbinden',text:ausText}
    :!l.tut.befehle&&!l.tut.links&&!l.tut.gewinnspiel&&!l.tut.automatisch?{wer:'jarvis',f:false,ziel:l.darf.aufgaben&&'social-verbinden',text:'Seine Aufgaben sind ausgeschaltet.'}
    :l.ohneLink&&l.tut.befehle?{wer:'jarvis',f:false,ziel:l.darf.links&&'social-links',text:`Bei ${l.z}${l.ohneLink} fehlt noch dein Link.`}
-   :{wer:'jarvis',f:true,text:'Bereit.'+teils('jarvis')},
+   :{wer:'jarvis',f:true,text:(da?'Bereit.':'Ist eingeschaltet.')+teils('jarvis')},
   !l.ultronAn?{wer:'ultron',f:false,ziel:l.darf.bots&&'social-verbinden',text:ausText}
    :!l.schutzTask?{wer:'ultron',f:false,ziel:l.darf.aufgaben&&'social-verbinden',text:'Der Schutz ist ausgeschaltet.'}
    :!l.linkSchutz&&!l.wortSchutz?{wer:'ultron',f:false,ziel:l.darf.schutz&&'social-schutz',text:'Der Schutz ist ausgeschaltet.'}
    :l.wortSchutz&&l.wortFehlt&&l.darf.schutz?{wer:'ultron',f:false,ziel:'social-schutz',text:'Sag ihm noch, welche Wörter verboten sind.'}
-   :{wer:'ultron',f:true,text:'Bereit.'+teils('ultron')}
+   :{wer:'ultron',f:true,text:(da?'Bereit.':'Ist eingeschaltet.')+teils('ultron')}
  ].map(x=>({...x,ziel:!x.f&&x.ziel&&seiteErlaubt(x.ziel)?x.ziel:''}));
  const weg=da?(l.darf.befehle?['social-befehle','Eigenen Befehl anlegen']:['social-chat','Chat ansehen']):!l.bereit?(l.probiert||!saetze(l).length?null:['social-probe','Ausprobieren']):l.app?['social-verbinden','Jetzt verbinden']:['freigaben','Jetzt freigeben'];
  return {zeilen,weg:weg&&seiteErlaubt(weg[0])?weg:null};
@@ -532,7 +532,10 @@ async function starten(id='social',ab=''){
  if(lauf){const i=ab?lauf.liste.findIndex(s=>s.id===ab):-1;if(i>0)gehe(i);return true;}
  const nr=++versuch,vorher=document.activeElement;
  if(helferOffen())window.helfer?.schliessen?.(false);$$('dialog[open]').forEach(d=>d.close());if(document.body.classList.contains('mobile-nav-open'))$('.mobile-close')?.click();
- const daten=await datenHolen(1500);if(nr!==versuch||lauf||$('#app').hidden)return false;
+ const daten=await datenHolen(1500);
+ // Liegt noch eine Nachricht vom Besitzer da, liest man zuerst die. Sonst verdeckt sie die Karte.
+ while(nr===versuch&&!lauf&&$('.op-buehne:not(:empty)'))await warten(400);
+ if(nr!==versuch||lauf||$('#app').hidden)return false;
  const l=aufbauen(id,daten),h=halt();if(vorher?.isConnected)l.vorher=vorher;merkeGesehen(id);
  const i=ab?l.liste.findIndex(s=>s.id===ab):-1;
  if(i>=0)gehe(i);else if(!ab&&h?.id===id&&l.liste.findIndex(s=>s.id===h.station)>1)weitermachen(h);else gehe(1);
