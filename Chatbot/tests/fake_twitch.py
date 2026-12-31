@@ -34,6 +34,7 @@ class FakeTwitch:
         self.used_renewals = {}
         self.moderators = set()          # user ids that moderate the channel, besides the owner
         self.live, self.title, self.game, self.viewers = None, "Testtitel", "Testspiel", 7
+        self.stream_id = "s1"
         self.messages, self.bans, self.unbans, self.deleted, self.shoutouts, self.subscriptions = [], [], [], [], [], []
         self.banned, self.protected = {}, set()
         self.drop = {}                   # user id -> drop reason for messages
@@ -210,8 +211,10 @@ class FakeTwitch:
         return web.json_response({"data": [self.person(i) for i in wanted]})
 
     async def get_streams(self, request):
-        return self.allowed(request) or web.json_response({"data": [] if not self.live else [{
-            "id": "s1", "user_id": KANAL, "type": "live", "title": self.title, "game_name": self.game, "viewer_count": self.viewers, "started_at": self.live}]})
+        wanted = request.query.get("user_login", "streamer").lower() == "streamer"
+        return self.allowed(request) or web.json_response({"data": [] if not self.live or not wanted else [{
+            "id": self.stream_id, "user_login": "streamer", "user_name": "Streamer", "user_id": KANAL,
+            "thumbnail_url": "https://static-cdn.example/live_user_streamer-{width}x{height}.jpg", "type": "live", "title": self.title, "game_name": self.game, "viewer_count": self.viewers, "started_at": self.live}]})
 
     async def get_channels(self, request):
         return self.allowed(request) or web.json_response({"data": [{"broadcaster_id": KANAL, "title": self.title, "game_name": self.game}]})

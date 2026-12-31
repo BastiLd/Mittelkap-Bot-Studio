@@ -157,8 +157,13 @@ class DashboardBridge:
                            "scans": [dict(r) for r in service.store.db.execute('SELECT * FROM history_scans WHERE guild=? ORDER BY updated DESC LIMIT 100', (guild.id,))],
                            "owner_present": guild.get_member(OWNER_ID) is not None})
         self.bus.publish(self.bot, {"online": self.client.is_ready(), "name": service.config.base["name"],
-                                   "owner_id": OWNER_ID, "guilds": guilds, "schema": SCHEMA,
+                                   "owner_id": OWNER_ID, "guilds": guilds, "schema": SCHEMA, **self.feeds(),
                                    "command_defaults": COMMAND_DEFAULTS, "channel_labels": CHANNEL_LABELS, "template_labels": TEMPLATE_LABELS})
+
+    def feeds(self):
+        """Which platforms Jarvis can ask for news. Without it the website could only guess why nothing arrives."""
+        fetcher = getattr(getattr(self.client, "notifications", None), "fetcher", None)
+        return {"feeds": fetcher.access()} if self.bot == "jarvis" and fetcher else {}
 
     async def check_channel(self, guild, value):
         if not value:

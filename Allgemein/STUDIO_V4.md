@@ -51,7 +51,7 @@ Basti mit Discord-ID **965593518745731152** bleibt vor Bann, Kick und Timeout ge
 - Kanalziele unterstützen Textkanäle und konkrete Forum-Beiträge. Das Forum selbst ist kein Nachrichtenkanal.
 - Befehlsnamen, Beschreibungen, Antwortsichtbarkeit und erlaubte Aufrufkanäle bleiben änderbar. Neue Namen werden über **Befehle aktualisieren** übertragen.
 - Protokolle behalten belegte Quellen- und Ankündigungsverweise über Neustarts hinweg. Rückscan: standardmäßig 50 passende eigene Nachrichten je Kategorie/Befehl und Ziel; alternativ 100, eigene Anzahl, alle oder keine.
-- Livestream-Ankündigungen können ab Erkennung verzögert werden. Der Bot aktualisiert verfügbare Titel/Thumbnails beim fälligen Abruf und verwirft beendete Streams. Anbieterzugänge bleiben gesondert erforderlich.
+- Livestream-Ankündigungen können ab Erkennung verzögert werden. Der Bot aktualisiert verfügbare Titel/Thumbnails beim fälligen Abruf und verwirft beendete Streams. Für Twitch reicht der auf der Website verbundene Kanal. YouTube-Livestreams und TikTok brauchen einen eigenen Zugang.
 
 ## Erweiterung: Hilfe, XP und mehrere Server
 

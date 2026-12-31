@@ -13,7 +13,16 @@ import aiohttp
 from defusedxml import ElementTree
 
 from .config import public_url, validate_source
+from .control_bus import control_path
 from .store import Store
+
+
+TWITCH_AUTH, TWITCH_API = "https://id.twitch.tv/oauth2", "https://api.twitch.tv/helix"
+RENEWAL_PAUSE = 2  # Seconds. The chat bot needs a moment to store a renewed sign-in.
+
+
+class AccessMissing(ValueError):
+    """There is no usable access to a platform. The text may be logged: it never holds a key."""
 
 
 @dataclass(frozen=True)
@@ -122,9 +131,29 @@ def youtube_items(xml: bytes) -> list[Item]:
     return result
 
 
+def twitch_login() -> tuple[str, str, float] | None:
+    """Client id, access and its end for the streamer's own channel, as connected on the website.
+
+    The chat bot owns this file and keeps the sign-in fresh. This side only reads: a renewal key works a
+    single time, so a second program that renews would end the sign-in for both. Accounts of the two bots
+    are left out on purpose: whoever disconnects the channel also ends the messages in Discord.
+    """
+    try:
+        data = json.loads(control_path().with_name("social-zugang.json").read_text(encoding="utf-8"))
+        token = (data.get("tokens") or {}).get("twitch:kanal") or {}
+        if not token.get("client_id") or not token.get("access_token"):
+            return None
+        return token["client_id"], token["access_token"], float(token.get("expires_at") or 0)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, TypeError, AttributeError):
+        raise AccessMissing("Die gespeicherte Twitch-Anmeldung ist nicht lesbar.") from None
+
+
 class Fetcher:
     def __init__(self, session: aiohttp.ClientSession, auth_path: Path | None = None):
         self.session = session
+        self.refused = None  # The Twitch access that was turned down last. A new one starts without a stain.
         self.token = None
         self.expires = 0.0
         self.validated = 0.0
@@ -141,7 +170,7 @@ class Fetcher:
         refresh = self.tiktok_auth.get("refresh_token") or os.getenv("TIKTOK_REFRESH_TOKEN")
         client_key, secret = os.getenv("TIKTOK_CLIENT_KEY"), os.getenv("TIKTOK_CLIENT_SECRET")
         if not refresh or not client_key or not secret:
-            raise ValueError("TikTok benötigt einen freigegebenen Nutzerzugang mit video.list; Token später einrichten.")
+            raise AccessMissing("TikTok benötigt einen freigegebenen Nutzerzugang mit video.list; Token später einrichten.")
         async with self.session.post("https://open.tiktokapis.com/v2/oauth/token/", data={
             "client_key": client_key, "client_secret": secret, "grant_type": "refresh_token", "refresh_token": refresh
         }) as response:
@@ -212,7 +241,7 @@ class Fetcher:
         validate_source("youtube", account)
         key = os.getenv("YOUTUBE_API_KEY")
         if not key:
-            raise ValueError("YouTube-Livestream-Erkennung benötigt einen YOUTUBE_API_KEY.")
+            raise AccessMissing("YouTube-Livestream-Erkennung benötigt einen YOUTUBE_API_KEY.")
         async with self.session.get("https://www.googleapis.com/youtube/v3/search", params={
             "part": "snippet", "channelId": account, "type": "video", "eventType": "live", "maxResults": 50, "key": key
         }) as response:
@@ -228,22 +257,43 @@ class Fetcher:
                 result.append(Item(video_id, snippet.get("title", "Livestream")[:250], f"https://www.youtube.com/watch?v={video_id}", snippet.get("channelTitle", account)[:150], "live", thumbnail(image)))
         return result
 
+    @staticmethod
+    def own_app():
+        """An own Twitch app from the environment. Only needed where the chat bot of the website is not used."""
+        return os.getenv("TWITCH_CLIENT_ID"), os.getenv("TWITCH_CLIENT_SECRET")
+
+    def access(self) -> dict[str, str]:
+        """What the website may say about each platform: "da", "fehlt" or, if a sign-in exists but does not work, "gestoert"."""
+        if all(self.own_app()):
+            twitch = "gestoert" if self.refused == self.own_app() else "da"
+        else:
+            try:
+                login = twitch_login()
+                twitch = "fehlt" if not login else "da" if login[1] != self.refused and login[2] > time.time() else "gestoert"
+            except AccessMissing:
+                twitch = "gestoert"
+        renews = os.getenv("TIKTOK_CLIENT_KEY") and os.getenv("TIKTOK_CLIENT_SECRET") and (self.tiktok_auth.get("refresh_token") or os.getenv("TIKTOK_REFRESH_TOKEN"))
+        ends = self.tiktok_auth.get("expires_at", 0)
+        tiktok = renews or (self.tiktok_auth.get("access_token") or os.getenv("TIKTOK_ACCESS_TOKEN")) and (not ends or time.time() < ends - 60)
+        return {"twitch": twitch, "tiktok": "da" if tiktok else "fehlt", "youtube_live": "da" if os.getenv("YOUTUBE_API_KEY") else "fehlt"}
+
     async def access_token(self):
-        client_id, secret = os.getenv("TWITCH_CLIENT_ID"), os.getenv("TWITCH_CLIENT_SECRET")
-        if not client_id or not secret:
-            raise ValueError("Twitch-App-Zugangsdaten fehlen; Quelle wird später erneut geprüft.")
+        client_id, secret = self.own_app()
         now = time.monotonic()
         if self.token and now < self.expires and now - self.validated >= 3600:
-            async with self.session.get("https://id.twitch.tv/oauth2/validate", headers={"Authorization": f"OAuth {self.token}"}) as response:
+            async with self.session.get(TWITCH_AUTH + "/validate", headers={"Authorization": f"OAuth {self.token}"}) as response:
                 if response.status == 401:
                     self.token = None
                 else:
                     response.raise_for_status()
                     self.validated = now
         if not self.token or now >= self.expires:
-            async with self.session.post("https://id.twitch.tv/oauth2/token", data={
+            async with self.session.post(TWITCH_AUTH + "/token", data={
                 "client_id": client_id, "client_secret": secret, "grant_type": "client_credentials"
             }) as response:
+                if response.status in (400, 401, 403):
+                    self.refused = self.own_app()
+                    raise AccessMissing("Twitch nimmt die eigene App nicht an. Bitte TWITCH_CLIENT_ID und TWITCH_CLIENT_SECRET prüfen.")
                 response.raise_for_status()
                 body = await response.json()
             self.token = body["access_token"]
@@ -254,17 +304,32 @@ class Fetcher:
     async def twitch(self, account: str) -> list[Item]:
         account = validate_source("twitch", account)
         for attempt in range(2):
-            client_id, token = await self.access_token()
-            async with self.session.get("https://api.twitch.tv/helix/streams", params={"user_login": account},
+            if all(self.own_app()):
+                client_id, token = await self.access_token()
+                mark = self.own_app()
+            else:
+                login = await asyncio.to_thread(twitch_login)
+                if not login:
+                    raise AccessMissing("Twitch ist noch nicht verbunden. Das geht auf der Website bei Social Media unter „Verbinden“.")
+                client_id, token, _ = login
+                mark = token
+            async with self.session.get(TWITCH_API + "/streams", params={"user_login": account},
                                         headers={"Client-Id": client_id, "Authorization": f"Bearer {token}"}) as response:
-                if response.status == 401 and attempt == 0:
-                    self.token = None
-                    continue
-                response.raise_for_status()
-                body = await response.json()
-            return [Item(str(s["id"]), str(s["title"])[:250], f"https://www.twitch.tv/{account}", str(s.get("user_name", account))[:150], "live",
+                if response.status != 401:
+                    response.raise_for_status()
+                    body = await response.json()
+                    self.refused = None
+                    return self.twitch_items(account, body)
+            self.token, self.refused = None, mark
+            if attempt == 0:  # Perhaps it is being renewed right now.
+                await asyncio.sleep(RENEWAL_PAUSE)
+        # Never an empty list here: that would mean "not live" and cancel a waiting announcement.
+        raise AccessMissing("Twitch nimmt die gespeicherte Anmeldung gerade nicht an. Läuft das Profil Zentrale?")
+
+    @staticmethod
+    def twitch_items(account, body) -> list[Item]:
+        return [Item(str(s["id"]), str(s["title"])[:250], f"https://www.twitch.tv/{account}", str(s.get("user_name", account))[:150], "live",
                          thumbnail(s.get("thumbnail_url", "").replace("{width}", "1280").replace("{height}", "720"))) for s in body["data"]]
-        return []
 
 
 class Notifications:

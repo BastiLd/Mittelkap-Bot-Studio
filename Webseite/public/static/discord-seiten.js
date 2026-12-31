@@ -70,6 +70,17 @@ const KANAL_GRUPPEN={
  jarvis:[['Für deine Leute',['welcome','birthdays','links']],['Videos & Streams',['videos','youtube_streams','twitch','tiktok']],['Für dein Team',['logs','moderation']]],
  ultron:[['Für deine Leute',['farewell']],['Für dein Team',['moderation','logs']]]
 };
+/* Jarvis sagt selbst, wo er nachsehen darf. Ist er aus oder sagt er nichts dazu, steht hier auch nichts.
+   window.zugangNeu zieht nur diese Hinweise nach, sobald sich etwas ändert, zum Beispiel gleich nach dem Verbinden. */
+function zugangFehlt(plattform,live=false){
+ const jarvis=data.bots.find(b=>b.bot==='jarvis'),stand=jarvis?.online?jarvis.feeds?.[live?'youtube_live':plattform]:'';if(!stand||stand==='da')return null;
+ if(plattform==='twitch'){
+  // Bei einer Störung führt der Link nach ganz oben. Dort steht, ob der Chat-Bot aus ist.
+  const ziel=pageAllowed('social-verbinden')?stand==='fehlt'?['social-verbinden',can('social.verbinden.twitch')?'Jetzt verbinden':'Ansehen','twitch']:['social-verbinden','Nachsehen','']:null;
+  return [stand==='fehlt'?`Twitch ist noch nicht verbunden. Erst danach meldet Jarvis deine Streams.${ziel?'':' Das kann Basti machen.'}`:`Jarvis kommt gerade nicht an deine Twitch-Anmeldung. Meistens ist dann der Chat-Bot aus.${ziel?'':' Sag Basti Bescheid.'}`,ziel];
+ }
+ return [plattform==='tiktok'?'TikTok-Videos kann Jarvis noch nicht melden. Dafür fehlt ein Zugang von TikTok.':'YouTube-Livestreams kann Jarvis noch nicht melden. Dafür fehlt ein Zugang von Google. Normale Videos meldet er.',null];
+}
 function channels(){
  // Die Kanäle gibt es je Bot einzeln. Wer nur bei einem darf, sieht vom anderen nichts.
  if(!can('edit.channels.'+bot)&&!can('view.settings')){
@@ -84,6 +95,10 @@ function channels(){
  const text=k=>k==='logs'&&ersatz?'Der Ersatz-Kanal: Er wird benutzt, wenn darüber keiner gewählt ist.':k==='links'?`Wenn jemand zum Beispiel /${gespeichert().command_settings?.youtube?.name||'youtube'} tippt.`:KANAL[k]?.[1]||'';
  /* Sagt ehrlich, ob an dieser Stelle gerade etwas ankommt. */
  function lage(k,wert){
+  const da=kanalLage(k,wert),p=KANAL[k]?.[4],fehlt=p&&(da[0]==='gut'||/^Kommt gerade/.test(da[1])||da[0]==='offen'&&p!=='twitch')&&zugangFehlt(p,k==='youtube_streams');
+  return fehlt?['offen',...fehlt]:da;
+ }
+ function kanalLage(k,wert){
   const [,,,aufgaben=[],plattform]=KANAL[k]||[],q=gespeichert().sources,an=(Array.isArray(q)?q:[]).filter(s=>s.platform===plattform&&s.enabled!==false&&(k!=='youtube_streams'||s.livestreams));
   if(k==='logs'&&ersatz)return kanalFehlt(wert)?['fraglich','Dieser Kanal steht nicht in der Liste. Hast du ihn gelöscht? Dann wähle einen neuen.']:[wert?'gut':'frei',''];
   if(aufgabeAus(aufgaben))return ['aus','Diese Aufgabe ist ausgeschaltet.',pageAllowed('settings')?['settings','Einschalten']:null];
@@ -110,7 +125,7 @@ function channels(){
  function zeile(k){
   const el=$(`[data-kanal="${k}"]`),select=$('select',el),link=select.value==='__link';
   $('.ds-link',el).hidden=!link;const [art,satz,ziel]=lage(k,link?'x':select.value);
-  el.dataset.lage=art;el.classList.toggle('kanal-fehlt',art==='offen'&&!ziel);$('.ds-lage',el).innerHTML=satz?`${esc(satz)}${ziel?` <a href="#${ziel[0]}">${ziel[1]}</a>`:''}`:'';
+  el.dataset.lage=art;el.classList.toggle('kanal-fehlt',art==='offen'&&/Wähle/.test(satz));$('.ds-lage',el).innerHTML=satz?`${esc(satz)}${ziel?` <a href="#${ziel[0]}"${ziel[2]?` data-karte="${ziel[2]}"`:''}>${ziel[1]}</a>`:''}`:'';
   return art;
  }
  function zaehlen(){
@@ -118,7 +133,7 @@ function channels(){
   $('#kanal-stand').innerHTML=offen?`<span class="status-punkt halb" aria-hidden="true"></span><span>${offen===1?'Bei <strong>einer Meldung</strong> kommt noch nichts an.':`Bei <strong>${offen} Meldungen</strong> kommt noch nichts an.`}</span>`:fraglich?`<span class="status-punkt halb" aria-hidden="true"></span><span>${fraglich===1?'Ein Kanal steht':`${fraglich} Kanäle stehen`} nicht mehr in der Liste. Schau unten nach.</span>`:'<span class="status-punkt an" aria-hidden="true"></span><span>Alles, was eingeschaltet ist, kommt an.</span>';
  }
  for(const k of alle){const el=$(`[data-kanal="${k}"]`);$('select',el).onchange=e=>{zaehlen();if(e.target.value==='__link')$('.ds-link input',el).focus();};$('.ds-link input',el).oninput=()=>linkPruefen(el);}
- zaehlen();if($('#kanal-wechseln'))$('#kanal-wechseln').onclick=()=>pickBot(anderer());
+ zaehlen();window.zugangNeu=zaehlen;if($('#kanal-wechseln'))$('#kanal-wechseln').onclick=()=>pickBot(anderer());
  bindForm('#channels-form',async(f,b)=>{
   const patch={channels:{}};
   for(const k of alle){
@@ -172,7 +187,7 @@ function sources(){
  const volle=keys.filter(k=>links[k]),leere=keys.filter(k=>!links[k]);
  $('#content').innerHTML=`<section class="panel" id="quellen"><h2>Diese Kanäle behält Jarvis im Blick</h2><p>Gibt es ein neues Video oder einen Stream, schreibt Jarvis es in deinen Discord.</p>
  <form id="sources-form" novalidate><div id="source-list" class="ds-quellen"><button type="button" id="add-source" class="quiet ds-dazu">${svgIcon('<path d="M12 5v14M5 12h14"/>')}Kanal hinzufügen</button></div>${speichern()}</form>
- ${aufklapp('Es kommt keine Meldung an?',`<ol class="hilfe-schritte"><li>Ist der Schalter beim Kanal an?</li><li>Ist ein Discord-Kanal gewählt, in den Jarvis schreiben soll?</li><li>Läuft Jarvis? Wenn er aus ist, sieht er nichts Neues.</li><li>Für Twitch, TikTok und YouTube-Livestreams braucht Jarvis einen eigenen Zugang. Den trägt Basti einmal auf dem Server ein. YouTube-Videos gehen ohne.</li></ol>`)}</section>
+ ${aufklapp('Es kommt keine Meldung an?',`<ol class="hilfe-schritte"><li>Ist der Schalter beim Kanal an?</li><li>Ist ein Discord-Kanal gewählt, in den Jarvis schreiben soll?</li><li>Läuft Jarvis? Wenn er aus ist, sieht er nichts Neues.</li><li><span>Für Twitch muss dein Kanal verbunden sein.${pageAllowed('social-verbinden')?' Das geht unter <a href="#social-verbinden" data-karte="twitch">Verbinden</a>.':' Das kann Basti machen.'}</span></li><li>YouTube-Videos gehen immer. Für TikTok und YouTube-Livestreams braucht Jarvis einen eigenen Zugang. Den kann nur Basti eintragen.</li></ol>`)}</section>
  <div class="ds-zwei"><section class="panel"><h2>Deine Links</h2><p>Tippt jemand <strong>/${esc(befehl('youtube'))}</strong>, schickt Jarvis den passenden Link.</p>
  <form id="links-form" novalidate>${volle.length?`<div class="ds-profile">${volle.map(linkZeile).join('')}</div>`:''}${leere.length?aufklapp(volle.length?'Weiteren Link eintragen':'Link eintragen',`<div class="ds-profile">${leere.map(linkZeile).join('')}</div>`,{offen:!volle.length,rechts:String(leere.length)}):''}${speichern()}</form></section>
  <section class="panel"><h2>Bei Livestreams kurz warten</h2><p>So hast du Zeit für Titel und Vorschaubild, bevor alle Bescheid bekommen.</p>
@@ -189,19 +204,24 @@ function sources(){
   <div class="feld"><div class="feld-kopf"><label for="${id}-k">Link zum Kanal</label></div><input id="${id}-k" type="text" name="account" value="${esc(konto)}" placeholder="Link hier einfügen" autocomplete="off" autocapitalize="none" spellcheck="false"><small>Öffne das Profil und kopiere den Link. Der Name geht auch.</small></div>`:''}
   <div class="feld"><div class="feld-kopf"><label for="${id}-z">Wohin soll Jarvis schreiben?</label></div><select id="${id}-z" name="channel"></select><small class="ds-lage"></small></div>
   <div class="ds-nur-youtube">${schalter({name:'live',label:'Auch Livestreams melden',an:!!s.livestreams})}</div>
+  <p class="ds-lage ds-zugang"></p>
   ${aufklapp('Mehr',`${feld({name:'delay',label:'Eigene Wartezeit bei Streams',typ:'number',wert:s.delay_seconds===undefined||s.delay_seconds===null?'':minuten(s.delay_seconds),einheit:'Minuten',platzhalter:'wie unten',hinweis:'Leer lassen: Dann gilt die Wartezeit für alle.',attr:'min="0" max="1440" step="any" inputmode="decimal"'})}${neu?'':`<div class="feld"><div class="feld-kopf"><label for="${id}-k">Link oder Name des Kanals</label></div><input id="${id}-k" type="text" name="account" value="${esc(konto)}" autocomplete="off" autocapitalize="none" spellcheck="false"></div><button type="button" class="textknopf ds-weg">Kanal wegnehmen</button>`}`)}${neu?'<button type="button" class="textknopf ds-weg">Doch nicht</button>':''}`;
   el.dataset.plattform=p;
   const ziel=()=>{
    const pf=el.dataset.plattform,sel=$('[name=channel]',el),alt=sel.options.length?sel.value:String(s.channel_id||''),n=normalZiel(pf,false);
    sel.innerHTML=kanalOptionen(alt,n?`${kanalText(n)} (Standard)`:kanaeleBekannt?'Bitte einen Kanal wählen':'Der normale Kanal',false);
    // Ohne das Recht „Kanäle“ wissen wir nicht, ob es einen normalen Kanal gibt, und behaupten dann nichts.
-   const ohne=kanaeleBekannt&&!sel.value,fehlt=ohne&&!n,ohneLive=ohne&&!fehlt&&pf==='youtube'&&$('[name=live]',el).checked&&!normalZiel(pf,true),weg=kanalFehlt(sel.value||n);
+   // Wo der Zugang fehlt, hilft ein Kanal nichts. Dann steht nur das da und nicht zwei Warnungen auf einmal.
+   const live=pf==='youtube'&&$('[name=live]',el).checked,zu=zugangFehlt(pf,live);
+   const ohne=kanaeleBekannt&&!sel.value,fehlt=ohne&&!n&&!(zu&&pf==='tiktok'),ohneLive=ohne&&n&&live&&!zu&&!normalZiel(pf,true),weg=kanalFehlt(sel.value||n);
    $('.ds-lage',el).textContent=fehlt?'Ohne Kanal kommt nichts an.':ohneLive?'Livestreams kommen so noch nicht an. Wähle hier einen Kanal.':weg?'Dieser Kanal steht nicht in der Liste. Hast du ihn gelöscht? Dann wähle einen neuen.':'';el.classList.toggle('ohne-ziel',fehlt||ohneLive);
+   $('.ds-zugang',el).innerHTML=zu&&$('[name=enabled]',el).checked?`${esc(zu[0])}${zu[1]?` <a href="#${zu[1][0]}"${zu[1][2]?` data-karte="${zu[1][2]}"`:''}>${zu[1][1]}</a>`:''}`:'';
   };
   const plattform=k=>{el.dataset.plattform=k;$('.ds-quelle-zeichen',el).innerHTML=plattformKachel(k);$('.ds-nur-youtube',el).hidden=k!=='youtube';const r=$(`[type=radio][value=${k}]`,el);if(r)r.checked=true;ziel();};
   plattform(p);$('[name=channel]',el).onchange=$('[name=live]',el).onchange=ziel;
   $$('[type=radio]',el).forEach(r=>r.onchange=()=>plattform(r.value));
-  $('[name=enabled]',el).onchange=e=>el.classList.toggle('aus',!e.target.checked);el.classList.toggle('aus',s.enabled===false);
+  $('[name=enabled]',el).onchange=e=>{el.classList.toggle('aus',!e.target.checked);ziel();};el.classList.toggle('aus',s.enabled===false);
+  el.hinweise=ziel;
   // Schon beim Einfügen erkennen. Erst beim Verlassen des Feldes würde die Karte unter dem Klick auf „Speichern“ wegrutschen.
   $('[name=account]',el).oninput=e=>{try{const k=kontoLesen(el.dataset.plattform,e.target.value);if(k.plattform!==el.dataset.plattform)plattform(k.plattform);if(neu)$('.ds-quelle-name strong',el).textContent=kontoName(k.plattform,k.konto);}catch(err){/* Gemeldet wird erst beim Speichern. */}};
   $('.ds-weg',el).onclick=async()=>{if(!neu&&!await ask('Diesen Kanal wegnehmen?',`${kontoName(p,konto)}: Jarvis meldet dann nichts mehr von dort. Danach musst du noch speichern.`,'Wegnehmen'))return;el.remove();leerZeigen();$('#sources-form').formularGeaendert?.();dazu.focus({preventScroll:true});};
@@ -209,7 +229,7 @@ function sources(){
  }
  function leerZeigen(){const da=$('.ds-quelle',liste);$('.leer',liste)?.remove();if(!da)liste.insertAdjacentHTML('afterbegin',leer('Noch kein Kanal eingetragen','Trag deinen YouTube-, Twitch- oder TikTok-Kanal ein. Dann sagt Jarvis allen Bescheid.',{pose:'zeigen'}));}
  const zeichnen=quellen=>{liste.replaceChildren(...quellen.map(s=>karte(s)),dazu);leerZeigen();};
- zeichnen(Array.isArray(c.sources)?c.sources:[]);
+ zeichnen(Array.isArray(c.sources)?c.sources:[]);window.zugangNeu=()=>$$('.ds-quelle',liste).forEach(el=>el.hinweise());
  dazu.onclick=()=>{$('.leer',liste)?.remove();const el=karte({platform:'youtube',account:'',livestreams:false,enabled:true},true);dazu.before(el);$('#sources-form').formularGeaendert?.();el.scrollIntoView({block:'nearest'});$('[name=account]',el).focus({preventScroll:true});};
  bindForm('#sources-form',async(f,b)=>{
   const quellen=[];

@@ -262,7 +262,7 @@ Die Client ID ist wie eine Ausweis-Nummer für deine Bots. Sie ist nicht geheim.
 
 Jetzt geht es auf unserer eigenen Seite weiter.
 
-Du verbindest nur deinen Kanal. Danach dürfen Jarvis und Ultron in deinen Chat.
+Du verbindest nur deinen Kanal. Danach dürfen Jarvis und Ultron in deinen Chat. Jarvis darf damit auch nachsehen, ob du live bist, und es in deinem Discord melden.
 
 Öffne in der Bot-Zentrale die Seite **Verbinden**. Du findest sie links bei **Social Media**.
 

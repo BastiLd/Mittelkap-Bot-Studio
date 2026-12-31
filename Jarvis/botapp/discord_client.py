@@ -14,7 +14,7 @@ from discord.ext import tasks
 
 from .cards import rank_card
 from .image_cards import render_card
-from .notifications import Fetcher, Notifications
+from .notifications import AccessMissing, Fetcher, Notifications
 from .moderation import Moderation, MOD_COMMANDS, OWNER_ID, user_id
 from .message_index import MessageIndex, LogDetailsView, references, legacy_command_name, EventReferences, member_context
 from .presentation import build_embed, infer_template
@@ -41,6 +41,7 @@ class DiscordBot(discord.Client):
         self.voice_clock = None
         self.next_poll = {}
         self.next_live_poll = {}
+        self.source_faults = {}
         self.command_times = {}
         self.role_retry = {}
         self.moderation = Moderation(service, self)
@@ -830,9 +831,23 @@ class DiscordBot(discord.Client):
                     self.index.record(sent, channel_key, metadata={"title": title, "content_url": item.url})
                 try:
                     await self.notifications.poll(guild.id, source, send, live=live, delay_seconds=c.get("stream_delay_seconds", 0))
+                    self.note_source(guild.id, source, live)
                 except Exception as exc:
-                    # Do not include request bodies/headers or API keys in logs.
-                    log.warning("Inhaltsquelle %s/%s momentan nicht verfügbar (%s).", source["platform"], source["account"], type(exc).__name__)
+                    self.note_source(guild.id, source, live, exc)
+
+    def note_source(self, guild_id, source, live, exc=None):
+        """Log a fault when it begins, changes or ends. A missing access lasts for weeks and used to fill the log every two minutes."""
+        key = guild_id, source["platform"], source["account"], live
+        # Do not include request bodies/headers or API keys in logs. Only AccessMissing has a text made for them.
+        fault = None if exc is None else str(exc) if isinstance(exc, AccessMissing) else type(exc).__name__
+        before = self.source_faults.pop(key, None)
+        if fault:
+            self.source_faults[key] = fault
+        name = f"{source['platform']}/{source['account']}{' (Livestreams)' if live and source['platform'] == 'youtube' else ''}"
+        if fault and fault != before:
+            log.warning("Inhaltsquelle %s momentan nicht verfügbar (%s).", name, fault)
+        elif before and not fault:
+            log.info("Inhaltsquelle %s ist wieder erreichbar.", name)
 
     @maintenance.before_loop
     async def wait_ready(self):

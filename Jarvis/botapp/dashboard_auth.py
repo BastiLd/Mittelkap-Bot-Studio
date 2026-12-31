@@ -119,7 +119,7 @@ RIGHTS = {
     "Konten verbinden": (
         ("social.verbinden.twitch", "Twitch verbinden", "Meldet Twitch-Konten für den Kanal, Jarvis und Ultron an."),
         ("social.verbinden.youtube", "YouTube verbinden", "Meldet YouTube-Konten für den Kanal, Jarvis und Ultron an."),
-        ("social.trennen", "Konten trennen", "Meldet verbundene Konten wieder ab. Dann ist es im Chat still."),
+        ("social.trennen", "Konten trennen", "Meldet verbundene Konten wieder ab. Dann ist es im Chat still, und im Discord fehlen Twitch-Meldungen."),
         ("social.zugang", "Zugangsdaten eintragen", "Trägt die Schlüssel von Twitch und Google ein, die zum Verbinden nötig sind."),
     ),
     "Zugänge verwalten": (
@@ -715,6 +715,8 @@ def filter_snapshots(snapshots, user):
         readable = readable_settings(user, raw.get("bot"))
         bot = {key: raw[key] for key in ("bot", "updated", "online", "name", "owner_id", "waiting") if key in raw}
         bot["guilds"] = []
+        if "feeds" in raw and {"sources", "channels"} & set(readable):
+            bot["feeds"] = dict(raw["feeds"])
         if readable:
             bot["schema"] = {key: value for key, value in raw.get("schema", {}).items() if key in readable}
         for key, setting, permission in (("command_defaults", "command_settings", "run.sync"), ("channel_labels", "channels", None), ("template_labels", "embed_templates", "send.messages")):

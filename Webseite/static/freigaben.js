@@ -84,7 +84,7 @@ const TWITCH=[
   hilfe:[['Ich finde [[Manage]] nicht.','Klick oben auf [[Applications]]. Der Knopf steht in der Zeile mit deinem Namen. Er kann auch „Verwalten“ heißen.'],
    ['Ich soll irgendwo ein „Secret“ eintragen.','Das brauchst du bei Twitch nicht. Lass das Feld leer.'],
    ['Ich sehe einen Knopf [[New Secret]].','Dann ist deine App nicht [[Public]]. Leg eine neue an. Fang dafür noch einmal bei Schritt 3 an.']]},
- {id:'tw-verbinden',titel:'Deinen Kanal verbinden',text:['Jetzt geht es auf unserer eigenen Seite weiter.','Du verbindest nur deinen Kanal. Danach dürfen Jarvis und Ultron in deinen Chat.'],
+ {id:'tw-verbinden',titel:'Deinen Kanal verbinden',text:['Jetzt geht es auf unserer eigenen Seite weiter.','Du verbindest nur deinen Kanal. Danach dürfen Jarvis und Ultron in deinen Chat. Jarvis darf damit auch nachsehen, ob du live bist, und es in deinem Discord melden.'],
   knopf:['Zur Seite „Verbinden“','#social-verbinden'],
   tun:['Auf unserer Seite gibt es einen Kasten „Twitch“. Füg dort die Client ID in das Feld „Client-ID“ ein. Klick auf [[Eintragen]].','Klick auf [[Mit Twitch verbinden]].','Du bekommst einen Code. Klick auf [[Twitch öffnen]].','Schau, ob bei Twitch derselbe Code steht. Bestätige ihn.','Twitch zeigt dir, was die Bots dürfen. Klick auf [[Autorisieren]]. Der Knopf kann auch etwas anders heißen.'],
   danach:'Twitch zeigt dir nur eine Seite mit Verbindungen und kein „Geschafft“. Das ist richtig so. Auf unserer Seite steht dann „Verbunden als“ und dein Name.',

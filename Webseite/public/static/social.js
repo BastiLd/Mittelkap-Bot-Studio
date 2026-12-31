@@ -602,7 +602,8 @@ const HOLT=new Set(),FRISCH=new Set();
    oder "aufgaben", dazu data-bot="ultron". Von „Freigaben“ kommt der Bot mit, der dort gerade offen war. */
 let zielKarte='',zielBot='';
 document.addEventListener('click',e=>{
- const a=e.target.closest('a[href="#social-verbinden"]');zielKarte=a?.dataset.karte||'';
+ const a=e.target.closest('a[href="#social-verbinden"]');if(!a&&e.target.closest('dialog[open]'))return;// „Trotzdem gehen“ gehört noch zum Klick davor.
+ zielKarte=a?.dataset.karte||'';
  zielBot=a?.dataset.bot||(a&&page==='freigaben'?$('.fg')?.dataset.wer||'':'');
 },true);
 const botMerker=()=>'verbinden:'+(currentUser?.username||'gast');
@@ -788,7 +789,7 @@ function verbinden(){
  }
  async function trenne(slot,still,knopf){
   const c=verbindung(slot);
-  if(!still&&!await ask(`${c.account_name||PLATTFORM[c.platform]} trennen?`,c.role==='kanal'?'Jarvis und Ultron können dann hier nicht mehr mitlesen. Deine Befehle und Texte bleiben gespeichert.':`${NAME[c.role]} schreibt danach wieder über deinen Kanal.`,'Trennen'))return;
+  if(!still&&!await ask(`${c.account_name||PLATTFORM[c.platform]} trennen?`,c.role==='kanal'?`Jarvis und Ultron können dann hier nicht mehr mitlesen.${c.platform==='twitch'?' Jarvis meldet deine Streams dann auch nicht mehr im Discord.':''} Deine Befehle und Texte bleiben gespeichert.`:`${NAME[c.role]} schreibt danach wieder über deinen Kanal.`,'Trennen'))return;
   buttonBusy(knopf,true);
   try{const {id}=await post('/api/social/disconnect',{slot}),text=await ergebnis(id);await frisch();toast(still?'Abgebrochen.':text);}catch(err){toast(err.message,true);}finally{if(knopf.isConnected)buttonBusy(knopf,false);zeichnen();}
  }

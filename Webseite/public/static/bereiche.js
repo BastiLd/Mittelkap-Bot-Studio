@@ -206,7 +206,7 @@ async function homeSeite(){
  if(beispiel)offen.push(['overview','Discord-Bots einmal starten','Bis dahin siehst du einen Beispiel-Server.']);
  // Freigeben kann nur, wer auch verbinden darf. Läuft schon eine Plattform, ist die andere freiwillig.
  const kanalDa=p=>verbunden(p).some(c=>c.role==='kanal'),einer=['twitch','youtube'].some(kanalDa),darfFrei=p=>can('social.verbinden.'+p)||can('social.zugang');
- if(social)for(const [p,name,text] of [['twitch','Twitch','Dann kann der Chat-Bot mitlesen und antworten.'],['youtube','YouTube','Dann klappt es auch in deinen YouTube-Streams.']])
+ if(social)for(const [p,name,text] of [['twitch','Twitch','Dann antworten die beiden im Chat, und Jarvis kann deine Streams im Discord melden.'],['youtube','YouTube','Dann klappt es auch in deinen YouTube-Streams.']])
   if(!kanalDa(p)&&darfFrei(p))offen.push(['freigaben',`${name} freigeben`,einer?`Wenn du willst. Dann klappt es auch in deinen ${name}-Streams.`:text,p,einer]);
  const schnell=[
   {ziel:'social-probe',thema:'reden',titel:'Ausprobieren',text:'Schreib mit den beiden, ohne live zu sein.'},

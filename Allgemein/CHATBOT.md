@@ -56,6 +56,8 @@ Eigene Befehle gehen dabei nicht verloren: Ist der eingetragene Bot aus, antwort
 
 **Tageslimit bei YouTube:** 10.000 Einheiten pro Tag und Google-Projekt. Der Bot zählt mit und liest bei Bedarf seltener, damit sechs Stunden Stream in einen Tag passen. Neu gezählt wird ab Mitternacht pazifischer Zeit, bei uns meistens 9 Uhr.
 
+**Stream-Meldungen im Discord:** Die schickt der Discord-Bot Jarvis, nicht der Chat-Bot. Er fragt Twitch mit der Anmeldung des Kanals (`twitch:kanal`) aus `social-zugang.json`, ob der eingetragene Kanal live ist. Jarvis liest diese Datei nur. Erneuern darf die Anmeldung allein der Chat-Bot, denn ein Schlüssel zum Erneuern gilt nur einmal. Darum muss das Profil Zentrale laufen. Die Schalter für den Live-Chat ändern an den Meldungen nichts. Wer den Chat-Bot nicht benutzt, kann stattdessen `JARVIS_TWITCH_CLIENT_ID` und `JARVIS_TWITCH_CLIENT_SECRET` eintragen. YouTube-Livestreams brauchen `JARVIS_YOUTUBE_API_KEY`, TikTok einen eigenen freigegebenen Zugang.
+
 **TikTok:** Für den LIVE-Chat gibt es keine offizielle Schnittstelle zum Lesen, Schreiben oder Stummschalten. Deshalb ist TikTok bewusst nicht eingebaut. Inoffizielle Wege verstoßen gegen die Nutzungsbedingungen, und manche verlangen das Anmelde-Cookie des Kontos.
 
 ## Dateien
