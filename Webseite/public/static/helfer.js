@@ -236,25 +236,12 @@ function kiPruefen(){if(Date.now()-kiGefragt<60000)return;kiGefragt=Date.now();c
 const kiKurz=()=>kiWartet&&Promise.race([kiWartet,new Promise(r=>setTimeout(r,900))]); // die Antwort soll nie lange darauf warten
 
 /* --- Vorlesen --- */
-const kannReden='speechSynthesis' in window&&'SpeechSynthesisUtterance' in window;
+const kannReden=!!window.Stimme?.geht;
 let immer=merke.lies('immer-vorlesen')==='1',liest=null;
-if(kannReden){speechSynthesis.getVoices();speechSynthesis.addEventListener?.('voiceschanged',()=>speechSynthesis.getVoices());}
-function stimme(){const deutsch=speechSynthesis.getVoices().filter(v=>v.lang.replace('_','-').toLowerCase().startsWith('de'));return deutsch.find(v=>v.localService&&/^de[-_]de/i.test(v.lang))||deutsch.find(v=>v.localService)||deutsch[0]||null;}
-function leseStopp(){const l=liest;liest=null;if(l){clearTimeout(l.uhr);speechSynthesis.cancel();l.ende?.();}}
-/* Satz für Satz: lange Texte brechen in manchen Browsern sonst einfach ab. */
+function leseStopp(){if(liest)window.Stimme.stopp();}
 function lies(text,{ende,stumm}={}){
- if(!kannReden)return;const warAn=!!liest;leseStopp();
- const saetze=text.replace(/[„“]/g,'').match(/[^.!?:]+[.!?:]*\s*/g)?.map(s=>s.trim()).filter(Boolean)||[],l=liest={ende,uhr:0,alle:[]};if(!saetze.length){leseStopp();return;}
- const naechster=()=>{
-  if(liest!==l)return;const satz=saetze.shift();if(!satz){leseStopp();return;}
-  const u=new SpeechSynthesisUtterance(satz),v=stimme();u.lang='de-DE';if(v)u.voice=v;u.rate=.98;l.alle.push(u);
-  let los=false;u.onstart=()=>{los=true;clearTimeout(l.uhr);l.uhr=setTimeout(()=>{if(liest===l)naechster();},4000+satz.length*140);};
-  u.onend=()=>{clearTimeout(l.uhr);naechster();};u.onerror=e=>{clearTimeout(l.uhr);if(liest===l){leseStopp();if(!['canceled','interrupted'].includes(e.error))stumm?.();}};
-  // Am iPhone mit Stumm-Schalter fängt es nie an und meldet auch keinen Fehler.
-  l.uhr=setTimeout(()=>{if(!los&&liest===l){leseStopp();stumm?.();}},2600);
-  speechSynthesis.speak(u);
- };
- if(warAn)setTimeout(naechster,140);else naechster();
+ if(!kannReden)return;const l={};
+ window.Stimme.lies([{wer:'jarvis',text}],{ende(){if(liest===l)liest=null;ende?.();},stumm});if(window.Stimme.laeuft())liest=l;
 }
 
 /* --- Zuhören --- */
@@ -294,7 +281,7 @@ function hoeren({zwischen,start,fertig}){
  hoert?.abbruch();hoert=h;notfall=setTimeout(()=>{ende('no-speech');try{r.stop();}catch(e){/* war schon zu Ende */}},40000);
  const los=()=>{if(aus)return;try{r.start();}catch(e){ende(e.name==='NotAllowedError'?'not-allowed':'taub');}};
  // Nach einer tauben Aufnahme hilft am iPhone ein kurzes gesprochenes „Ja?“ davor.
- if(apfel&&taub&&kannReden){let lief=false;const einmal=()=>{if(!lief){lief=true;los();}};leseStopp();const u=new SpeechSynthesisUtterance('Ja?');u.lang='de-DE';u.onend=einmal;u.onerror=einmal;setTimeout(einmal,1500);speechSynthesis.speak(u);}
+ if(apfel&&taub&&'speechSynthesis' in window){let lief=false;const einmal=()=>{if(!lief){lief=true;los();}};leseStopp();const u=new SpeechSynthesisUtterance('Ja?');u.lang='de-DE';u.onend=einmal;u.onerror=einmal;setTimeout(einmal,1500);speechSynthesis.speak(u);}
  else if(liest){leseStopp();setTimeout(los,150);}
  else los();
  return h;

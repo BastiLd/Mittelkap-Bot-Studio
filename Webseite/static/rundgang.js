@@ -196,39 +196,22 @@ function halt(){
 }
 function haltSetzen(h){for(const art of ['sessionStorage','localStorage'])try{if(h)speicher(art)?.setItem(HALT,JSON.stringify({...h,wer:currentUser?.id}));else speicher(art)?.removeItem(HALT);}catch(e){/* Privater Modus */}}
 
-/* --- Vorlesen: dieselben Regeln und derselbe Merker wie bei „Frag Jarvis“ --- */
-const kannReden='speechSynthesis' in window&&'SpeechSynthesisUtterance' in window,helferTon=()=>$('#helfer-immer');
+/* --- Vorlesen: eine Stimme für die ganze Website, siehe stimme.js. Der Merker gehört „Frag Jarvis“. --- */
+const kannReden=!!window.Stimme?.geht,helferTon=()=>$('#helfer-immer');
 const immer=()=>{if(!kannReden)return false;const b=helferTon();if(b)return b.getAttribute('aria-pressed')==='true';try{return localStorage.getItem('helfer-immer-vorlesen')==='1';}catch(e){return false;}};
 let liest=null,tonGesagt=false;
-/* Jarvis klingt wie bei „Frag Jarvis“. Ultron bekommt eine andere deutsche Stimme vom Gerät, am liebsten eine tiefe. Gibt es nur eine, spricht er damit tiefer. */
-function stimme(wer){
- const d=speechSynthesis.getVoices().filter(v=>v.lang.replace('_','-').toLowerCase().startsWith('de')),eins=d.find(v=>v.localService&&/^de[-_]de/i.test(v.lang))||d.find(v=>v.localService)||d[0]||null;
- if(wer!=='ultron')return {v:eins,hoehe:1,tempo:.98};
- const andere=d.filter(v=>v!==eins&&v.voiceURI!==eins.voiceURI&&(v.localService||!eins.localService)),zwei=andere.find(v=>/stefan|conrad|killian|markus|martin|viktor|yannick|klaus|ralf|florian|bernd|christoph|jonas|\bmale|männlich/i.test(v.name))||andere.find(v=>/^de[-_]de/i.test(v.lang))||andere[0];
- return zwei?{v:zwei,hoehe:.85,tempo:.95}:{v:eins,hoehe:.55,tempo:.95};
-}
-function schweig(){const l=liest;liest=null;if(l){clearTimeout(l.uhr);speechSynthesis.cancel();}}
+function schweig(){if(liest)window.Stimme.stopp();}
 /* teile = wer was sagt, siehe sprechteile */
 function lies(teile){
- if(!kannReden)return;schweig();const saetze=teile.flatMap(({wer,text})=>(text.match(/[^.!?:]+[.!?:]*\s*/g)||[]).map(s=>[wer,s.trim()]).filter(x=>x[1])),l=liest={uhr:0,alle:[]};
- const naechster=()=>{
-  if(liest!==l)return;const [wer,s]=saetze.shift()||[];if(!s){liest=null;return;}
-  const u=new SpeechSynthesisUtterance(s),{v,hoehe,tempo}=stimme(wer);u.lang='de-DE';if(v)u.voice=v;u.rate=tempo;u.pitch=hoehe;l.alle.push(u);let los=false;
-  u.onstart=()=>{los=true;clearTimeout(l.uhr);l.uhr=setTimeout(naechster,4000+s.length*140);};
-  u.onend=()=>{clearTimeout(l.uhr);naechster();};u.onerror=()=>{clearTimeout(l.uhr);if(liest===l)liest=null;};
-  // Am iPhone mit Stumm-Schalter fängt es nie an und meldet auch keinen Fehler.
-  l.uhr=setTimeout(()=>{if(los||liest!==l)return;schweig();if(!tonGesagt){tonGesagt=true;toast('Kein Ton? Schalte den Stumm-Modus aus und mach lauter.');}},2600);
-  speechSynthesis.speak(u);
- };
- // Kurz warten: Das Abbrechen davor meldet sich erst gleich, sonst schneidet es den neuen Satz ab.
- l.uhr=setTimeout(naechster,170);
+ if(!kannReden)return;const l={};
+ window.Stimme.lies(teile.filter(t=>t.text),{ende(){if(liest===l)liest=null;},stumm(){if(!tonGesagt){tonGesagt=true;toast('Kein Ton? Schalte den Stumm-Modus aus und mach lauter.');}}});if(window.Stimme.laeuft())liest=l;
 }
 /* Schaltet das Vorlesen für alles um. „Frag Jarvis“ sagt dabei kurz Bescheid, danach kommt die Station. */
 function tonUmschalten(){
  const l=lauf,an=!immer(),b=helferTon();schweig();
  if(b)b.click();else try{localStorage.setItem('helfer-immer-vorlesen',an?'1':'0');}catch(e){/* Privater Modus */}
  tonZeigen();if(!an)return;const nr=l.nr;let n=0;
- const uhr=setInterval(()=>{if(lauf!==l||l.nr!==nr||!immer()){clearInterval(uhr);return;}if(++n<4||(speechSynthesis.speaking||speechSynthesis.pending)&&n<45)return;clearInterval(uhr);vorlesen();},130);
+ const uhr=setInterval(()=>{if(lauf!==l||l.nr!==nr||!immer()){clearInterval(uhr);return;}if(++n<4||window.Stimme.laeuft()&&n<45)return;clearInterval(uhr);vorlesen();},130);
 }
 function vorlesen(){if(lauf?.sagt&&immer()&&!document.hidden)lies(lauf.sagt);}
 function tonZeigen(){for(const b of $$('[data-rg=ton]',lauf?.wurzel)){const an=immer();b.setAttribute('aria-pressed',String(an));$('span',b).textContent=b.dataset.lang?(an?'Ich lese dir alles vor':'Lies mir alles vor'):'Vorlesen';$('svg',b).outerHTML=svgIcon(BILD[an?'ton':'stumm']);b.title=an?'Ich lese dir jede Station vor. Drücken zum Ausschalten.':'Drücken, dann lese ich dir jede Station vor.';}}

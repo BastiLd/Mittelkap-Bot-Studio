@@ -113,7 +113,8 @@ CHAT, CHAT_NAME = "chat", "Im Chat"         # everybody who changes something in
 
 READING = {"GET", "HEAD"}
 # These answer during a timeout, too. Signing in and setting up need no account yet.
-ALWAYS = {"/api/auth", "/api/login", "/api/setup", "/api/logout", "/api/blick", "/api/blick/gelesen"}
+ALWAYS = {"/api/auth", "/api/login", "/api/setup", "/api/logout", "/api/blick", "/api/blick/gelesen",
+          "/api/stimme", "/api/stimme/{name}"}
 # These change nothing that others share. Every address that is not listed counts as a change, also one that is added later.
 TRYING = {"/api/social/probe", "/api/social/probe/wait", "/api/social/probe/reset"}
 FROZEN_OK = ALWAYS | TRYING | {"/api/preferences", "/api/password"}

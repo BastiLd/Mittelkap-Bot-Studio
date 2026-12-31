@@ -33,6 +33,7 @@ import offline_state
 import operator_api
 import sicherung
 import social_api
+import stimme_api
 
 COOKIE = "mittelkap_session"
 SESSION_SECONDS = 8 * 60 * 60
@@ -500,6 +501,7 @@ def create_app(path=None, port=8765, public_url=None, setup_key=None, additional
         sicherung.setup(app, control_path().parent)
     helper_api.setup(app)
     operator_api.setup(app)
+    stimme_api.setup(app, Path(path) if path else control_path())
     app.router.add_static("/static/", ROOT / "static", show_index=False)
     app.on_cleanup.append(close)
     return app

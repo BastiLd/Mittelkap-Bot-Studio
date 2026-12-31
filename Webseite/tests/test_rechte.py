@@ -635,7 +635,7 @@ def attempts():
 
 ATTEMPTS = attempts()
 # Everybody may do these for the own account, or they change nothing. Watching and stopping people belongs to the owner alone and has its own tests.
-OWN = {"/api/setup", "/api/login", "/api/logout", "/api/password", "/api/preferences", "/api/card-preview", "/api/helper/fragen", "/api/helper/verbessern"}
+OWN = {"/api/setup", "/api/login", "/api/logout", "/api/password", "/api/preferences", "/api/card-preview", "/api/helper/fragen", "/api/helper/verbessern", "/api/stimme"}
 ELSEWHERE = ("/api/operator", "/api/blick")
 BROAD = []  # Broad rights asked for while something is being changed.
 

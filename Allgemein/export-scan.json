@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "files_checked": 431,
+  "files_checked": 441,
   "private_files_read": false,
   "scope": "Allowlist; bereinigte Konfiguration; Pfad- und Textmusterprüfung. Kein Vergleich mit privaten Zugangsdaten.",
   "blocked_paths": [],
@@ -49,7 +49,7 @@
     },
     {
       "path": "Webseite/server.py",
-      "line": 368
+      "line": 369
     },
     {
       "path": "Webseite/tests/test_control_bus.py",

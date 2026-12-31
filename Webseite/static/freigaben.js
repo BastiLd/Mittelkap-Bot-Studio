@@ -402,7 +402,7 @@ function modZeile(wer){
  return kopierZeile('Befehl für '+BOTS[wer].name,'/mod '+name);
 }
 const modFeld=wer=>`<div class="fg-mod">${feld({name:'fg-'+wer,label:`Name vom ${BOTS[wer].name}-Konto`,wert:kontoName(wer),platzhalter:wer+'_deinkanal',attr:`maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" data-fg-name="${wer}"`})}<div data-fg-mod="${wer}">${modZeile(wer)}</div></div>`;
-const vorlesenGeht=()=>'speechSynthesis' in window&&'SpeechSynthesisUtterance' in window;
+const vorlesenGeht=()=>!!window.Stimme?.geht;
 const vorleser=id=>vorlesenGeht()?`<button type="button" class="quiet fg-vorlesen ${spricht===id?'an':''}" data-fg-vorlesen="${id}">${spricht===id?zeichen('stopp')+'<span>Stopp</span>':zeichen('ton')+'<span>Vorlesen</span>'}</button>`:'';
 const punkte=l=>`<ul class="fg-punkte">${l.map(t=>`<li>${reich(t)}</li>`).join('')}</ul>`;
 const reihe=l=>`<ol class="fg-tun">${l.map(t=>`<li><span>${reich(t)}</span></li>`).join('')}</ol>`;
@@ -611,7 +611,7 @@ async function kopiere(text,button){
  setTimeout(()=>{button.classList.remove('kopiert');s.textContent='Kopieren';},2500);
 }
 function schweig(){
- if(spricht){spricht=null;speechSynthesis.cancel();}
+ if(spricht){spricht=null;window.Stimme.stopp();}
  $$('.fg-vorlesen.an').forEach(b=>{b.classList.remove('an');b.innerHTML=zeichen('ton')+'<span>Vorlesen</span>';});
 }
 /* Was zu welchem Vorlesen-Knopf gehört: der Bot oben, TikTok oder ein Schritt. */
@@ -626,8 +626,7 @@ function liesVor(id,button){
  if(spricht===id){schweig();return;}
  schweig();const saetze=vorlesetext(id).filter(Boolean).map(schlicht);if(!saetze.length)return;
  spricht=id;button.classList.add('an');button.innerHTML=zeichen('stopp')+'<span>Stopp</span>';
- const stimme=speechSynthesis.getVoices().find(v=>/^de/i.test(v.lang));
- saetze.forEach((t,n)=>{const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';u.rate=.95;if(stimme)u.voice=stimme;u.onend=()=>{if(n===saetze.length-1&&spricht===id)schweig();};u.onerror=()=>{if(spricht===id)schweig();};speechSynthesis.speak(u);});
+ window.Stimme.lies([{wer:stand.bot,text:saetze.map(t=>/[.!?:]$/.test(t.trim())?t:t+'.').join(' ')}],{ende(){if(spricht===id)schweig();},stumm:()=>toast('Kein Ton? Schalte den Stumm-Modus aus und mach lauter.')});
 }
 function waehle(tab){schweig();stand.tab=tab;merke();zeichne();$(`#fg-tab-${tab}`)?.focus({preventScroll:true});}
 function waehleBot(wer){schweig();stand.bot=wer;merke();zeichne();$(`#fg-bot-${wer}`)?.focus({preventScroll:true});}

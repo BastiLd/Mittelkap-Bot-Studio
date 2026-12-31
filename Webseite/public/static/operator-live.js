@@ -269,26 +269,16 @@ const ICON={
 const tauschen=(el,text)=>{if(el&&el.textContent!==text)el.textContent=text;};
 
 /* --- Vorlesen: dieselben Regeln und derselbe Merker wie bei „Frag Jarvis“ --- */
-const kannReden='speechSynthesis' in window&&'SpeechSynthesisUtterance' in window;
+const kannReden=!!window.Stimme?.geht;
 const immerVorlesen=()=>{try{return kannReden&&localStorage.getItem('helfer-immer-vorlesen')==='1';}catch(e){return false;}};
 let liest=null;
-function stimme(){const d=speechSynthesis.getVoices().filter(v=>v.lang.replace('_','-').toLowerCase().startsWith('de'));return d.find(v=>v.localService&&/^de[-_]de/i.test(v.lang))||d.find(v=>v.localService)||d[0]||null;}
-function schweig(){const l=liest;liest=null;if(l){clearTimeout(l.uhr);speechSynthesis.cancel();l.ende();}}
-function lies(text,ende=()=>{}){
- if(!kannReden)return;schweig();const saetze=text.replace(/[„“]/g,'').match(/[^.!?:]+[.!?:]*\s*/g)?.map(s=>s.trim()).filter(Boolean)||[],l=liest={uhr:0,ende,alle:[]};
- const naechster=()=>{
-  if(liest!==l)return;const s=saetze.shift();if(!s){liest=null;ende();return;}
-  const u=new SpeechSynthesisUtterance(s),v=stimme();u.lang='de-DE';if(v)u.voice=v;u.rate=.98;l.alle.push(u);let los=false;
-  u.onstart=()=>{los=true;clearTimeout(l.uhr);l.uhr=setTimeout(naechster,4000+s.length*140);};
-  u.onend=()=>{clearTimeout(l.uhr);naechster();};u.onerror=()=>{clearTimeout(l.uhr);if(liest===l)schweig();};
-  // Am iPhone mit Stumm-Schalter fängt es nie an und meldet auch keinen Fehler.
-  l.uhr=setTimeout(()=>{if(!los&&liest===l){schweig();toast('Kein Ton? Schalte den Stumm-Modus aus und mach lauter.');}},2600);
-  speechSynthesis.speak(u);
- };
- l.uhr=setTimeout(naechster,170);
+function schweig(){if(liest)window.Stimme.stopp();}
+function lies(text,ende=()=>{},wer='jarvis'){
+ if(!kannReden)return;const l={};
+ window.Stimme.lies([{wer,text}],{ende(){if(liest===l)liest=null;ende();},stumm:()=>toast('Kein Ton? Schalte den Stumm-Modus aus und mach lauter.')});if(window.Stimme.laeuft())liest=l;
 }
 const tonKnopf=()=>kannReden?`<button type="button" class="quiet op-ton" data-op="ton">${svgIcon(ICON.ton)}<span>Vorlesen</span></button>`:'';
-function tonSchalten(knopf,text){const s=$('span',knopf);if(knopf.classList.contains('liest')){schweig();return;}lies(text,()=>{knopf.classList.remove('liest');s.textContent='Vorlesen';});knopf.classList.add('liest');s.textContent='Stopp';}
+function tonSchalten(knopf,text,wer){const s=$('span',knopf);if(knopf.classList.contains('liest')){schweig();return;}knopf.classList.add('liest');s.textContent='Stopp';lies(text,()=>{knopf.classList.remove('liest');s.textContent='Vorlesen';},wer);}
 
 /* --- Was immer da ist: eine Zeile oben, ein Platz für die Figur unten, eine Stimme für Vorleseprogramme --- */
 let band=null,buehne=null,stimmeWeg=null;
@@ -331,8 +321,8 @@ function naechsteBlase(){
  if(oben===document.body&&window.rundgang?.laeuft?.())blaseFest();
  buehne.innerHTML=`<section class="op-blase" role="group" aria-label="${esc(b.wer.fuer?kopfzeile(b):`Nachricht von ${b.wer.name}`)}"><div class="op-figur">${figur(b.wer.figur,b.pose||'hallo')}</div><div class="op-sprech"><p class="op-wer"><strong>${esc(kopfzeile(b))}</strong></p><p class="op-text">${esc(b.text)}</p><p class="op-klein">${esc(b.klein||'')}</p><div class="op-knoepfe">${b.knoepfe.map(k=>`<button type="button" class="${k.art||'primary'}" data-op="${k.tun}">${esc(k.text)}</button>`).join('')}${tonKnopf()}</div><p class="op-mehr op-klein"></p></div></section>`;
  const gesagt=()=>[b.text,b.klein].filter(Boolean).join(' ');mehrZeigen();sage(`${kopfzeile(b)}: ${gesagt()}`);
- buehne.firstElementChild.onclick=e=>{const k=e.target.closest('[data-op]');if(!k)return;if(k.dataset.op==='ton')tonSchalten(k,gesagt());else b.beiKlick?.(k.dataset.op);};
- blasePlatz();b.zeigt?.(buehne.firstElementChild);if(immerVorlesen()&&!document.hidden){const k=$('[data-op=ton]',buehne);if(k)tonSchalten(k,gesagt());}
+ buehne.firstElementChild.onclick=e=>{const k=e.target.closest('[data-op]');if(!k)return;if(k.dataset.op==='ton')tonSchalten(k,gesagt(),b.wer.figur);else b.beiKlick?.(k.dataset.op);};
+ blasePlatz();b.zeigt?.(buehne.firstElementChild);if(immerVorlesen()&&!document.hidden){const k=$('[data-op=ton]',buehne);if(k)tonSchalten(k,gesagt(),b.wer.figur);}
 }
 /* Fest oben: im Rundgang und wenn unten gerade die Stelle ist, die gezeigt wird. */
 function blaseFest(){buehne.classList.add('oben');buehne.dataset.fest='';buehne.style.top=buehne.style.bottom='';}
@@ -474,7 +464,7 @@ function schirmBauen(){
  // Mit Esc kommt man hier nicht weiter. Schließt etwas anderes das Fenster, geht es wieder auf.
  schirm.addEventListener('cancel',e=>e.preventDefault());schirm.addEventListener('keydown',e=>{if(e.key==='Escape')e.preventDefault();});
  schirm.addEventListener('close',()=>{if(gesperrt()&&konto&&$('#login').hidden&&!schirm.open)schirm.showModal();else document.documentElement.classList.remove('op-ruht');});
- schirm.addEventListener('click',e=>{const k=e.target.closest('[data-op]');if(!k)return;if(k.dataset.op==='ton')tonSchalten(k,schirmText());if(k.dataset.op==='raus')abmelden();if(k.dataset.op==='weiter')schirmZu();});
+ schirm.addEventListener('click',e=>{const k=e.target.closest('[data-op]');if(!k)return;if(k.dataset.op==='ton')tonSchalten(k,schirmText(),schirm.dataset.art==='frei'?'jarvis':'ultron');if(k.dataset.op==='raus')abmelden();if(k.dataset.op==='weiter')schirmZu();});
 }
 async function abmelden(){if(!$('#app').hidden&&ungespeichert()){await logout();return;}$$('form.geaendert').forEach(f=>f.classList.remove('geaendert'));await logout();}
 function schirmText(){const zu=stand.art==='zu',s=stand.bis?stand.bis-jetzt():0;return [zu?'Die Website ist gerade zu.':'Du hast gerade Pause.',s>0?`Weiter geht es in ${restGesprochen(s)}.`:'',stand.grund&&!zu?`Der Grund: ${stand.grund}.`:'',zu?'Sobald sie wieder offen ist, geht es hier von selbst weiter.':''].filter(Boolean).join(' ').replace(/([.!?])\.$/,'$1');}
@@ -484,7 +474,7 @@ function schirmZeigen(){
   schirm.dataset.art=stand.art;$('.op-pause-figur',schirm).innerHTML=figur('ultron',zu?'denken':'stopp');$('[data-op=weiter]',schirm).hidden=true;$('[data-op=raus]',schirm).hidden=false;const t=$('[data-op=ton]',schirm);if(t)t.hidden=false;
   schweig();if(window.rundgang?.laeuft?.())window.rundgang.beenden();
   if(!schirm.open){$$('dialog[open]').forEach(d=>{if(d.id==='confirm-dialog')d.close();});schirm.showModal();document.documentElement.classList.add('op-ruht');}
-  sage(schirmText());if(immerVorlesen()&&!document.hidden&&t)setTimeout(()=>{if(schirm.open&&gesperrt())tonSchalten(t,schirmText());},400);
+  sage(schirmText());if(immerVorlesen()&&!document.hidden&&t)setTimeout(()=>{if(schirm.open&&gesperrt())tonSchalten(t,schirmText(),'ultron');},400);
  }
  warSperre=stand.art;schirmFuellen();uhrAn();postVerteilen();
 }

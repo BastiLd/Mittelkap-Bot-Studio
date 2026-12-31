@@ -706,20 +706,19 @@ function eigenGeruest(wer){
 }
 
 /* Vorlesen: was hier über den Bot steht, in einem Rutsch. */
-const kannReden=()=>'speechSynthesis' in window&&'SpeechSynthesisUtterance' in window;
+const kannReden=()=>!!window.Stimme?.geht;
 let liest=false;
 const vorleseInhalt=()=>`${svgIcon(liest?ICON.stopp:ICON.ton)}<span>${liest?'Stopp':'Vorlesen'}</span>`;
 const vorleseKnopf=()=>kannReden()?`<button type="button" class="quiet fg-vorlesen" id="s-vorlesen" data-vorlesen>${vorleseInhalt()}</button>`:'';
 function leseZustand(an){liest=an;const b=$('[data-vorlesen]');if(b)b.innerHTML=vorleseInhalt();}
-function leseStopp(){if(!liest)return;leseZustand(false);speechSynthesis.cancel();}
+function leseStopp(){if(liest)window.Stimme.stopp();}
 function vorleseText(wer){
  const n=NAME[wer],wo=botWo(wer).map(p=>PLATTFORM[p]);
  return [`Das ist ${n}.`,wo.length?`Er ist an auf ${wo.join(' und ')}.`:'Er ist gerade überall aus.',...PLATTFORMEN.map(p=>`${n} auf ${PLATTFORM[p]}. ${woSatz(wer,p)}`),`Das macht ${n}.`,...aufgabenVon(wer).map(a=>`${a.label}. ${!aufgabeAn(a.id)?'Das ist ausgeschaltet. '+ausText(a.id):a.help}`)];
 }
 function vorlesen(wer){
  if(liest){leseStopp();return;}
- speechSynthesis.cancel();const saetze=vorleseText(wer),stimme=speechSynthesis.getVoices().find(v=>/^de/i.test(v.lang));leseZustand(true);
- saetze.forEach((t,i)=>{const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';u.rate=.95;if(stimme)u.voice=stimme;if(i===saetze.length-1)u.onend=()=>leseZustand(false);u.onerror=()=>leseZustand(false);speechSynthesis.speak(u);});
+ window.Stimme.lies([{wer,text:vorleseText(wer).join(' ')}],{ende:()=>leseZustand(false),stumm:()=>toast('Kein Ton? Schalte den Stumm-Modus aus und mach lauter.')});leseZustand(window.Stimme.laeuft());
 }
 document.addEventListener('seite',leseStopp);
 

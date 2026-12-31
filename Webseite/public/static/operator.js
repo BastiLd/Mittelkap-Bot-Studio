@@ -995,7 +995,7 @@ const antwort=(status,wert)=>new Response(JSON.stringify(wert),{status,headers:{
 window.fetch=(adresse,opt={})=>{
  if(!modus)return holeEcht(adresse,opt);
  const u=new URL(adresse?.url||adresse,location.href),methode=String(opt?.method||adresse?.method||'GET').toUpperCase(),pfad=u.pathname;
- if(u.origin!==location.origin||!pfad.startsWith('/api/')||/^\/api\/(operator|blick|logout)(\/|$)/.test(pfad))return holeEcht(adresse,opt);
+ if(u.origin!==location.origin||!pfad.startsWith('/api/')||/^\/api\/(operator|blick|logout|stimme)(\/|$)/.test(pfad))return holeEcht(adresse,opt);
  if(!/^(GET|HEAD)$/.test(methode))return Promise.resolve(antwort(423,{error:modus.art==='ansicht'?'Du siehst die Website gerade nur an. Hier wird nichts gespeichert.':'Du schaust gerade nur zu. Hier wird nichts gespeichert.'}));
  if(modus.art!=='ansicht')return holeEcht(adresse,opt);
  const a=modus.daten,s=a.social;

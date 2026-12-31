@@ -30,7 +30,7 @@ from social.oversight import Oversight
 from test_social_api import GOOGLE_ID, PLANTED_SECRET, SiteCase
 
 EVERYTHING = sorted(key for key in PERMISSIONS if not key.startswith("users."))
-FREE = {"/api/auth", "/api/login", "/api/setup", "/api/logout", "/api/blick", "/api/blick/gelesen"}
+FREE = {"/api/auth", "/api/login", "/api/setup", "/api/logout", "/api/blick", "/api/blick/gelesen", "/api/stimme", "/api/stimme/{name}"}
 CARD = {"name": "regeln", "reply": "Seid nett.", "aliases": ["rules"], "cooldown": 15}
 
 
