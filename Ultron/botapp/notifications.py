@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import re
+import sqlite3
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +19,8 @@ from .store import Store
 
 
 TWITCH_AUTH, TWITCH_API = "https://id.twitch.tv/oauth2", "https://api.twitch.tv/helix"
+SAME_STREAM = 12 * 3600  # Seconds. A stream already announced as a video is not announced again within this time.
+LOOK_EXPIRES = 600  # Seconds. After that nobody knows whether a YouTube stream is still running.
 RENEWAL_PAUSE = 2  # Seconds. The chat bot needs a moment to store a renewed sign-in.
 
 
@@ -150,6 +153,52 @@ def twitch_login() -> tuple[str, str, float] | None:
         raise AccessMissing("Die gespeicherte Twitch-Anmeldung ist nicht lesbar.") from None
 
 
+@dataclass(frozen=True)
+class YouTubeView:
+    """What the chat bot last saw on the connected YouTube channel. It asks YouTube anyway, so reading it costs none of the daily units."""
+    state: str = "fehlt"          # "da", "fehlt", "hilfe": the person must do something, "gestoert": nobody has looked for a while
+    channel: str = ""
+    looked: float = 0.0           # 0: not yet since connecting
+    streams: tuple[Item, ...] = ()
+    planned: frozenset = frozenset()
+    planned_at: float = 0.0
+
+    def of(self, account):
+        """This view answers for that channel."""
+        return self.state == "da" and self.looked > 0 and self.channel == account
+
+
+def youtube_view() -> YouTubeView:
+    db = None
+    try:
+        path = control_path().with_name("social.sqlite")
+        if not path.is_file():
+            return YouTubeView()
+        db = sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True, timeout=.5)
+        row = db.execute("SELECT status,account_id,account_name,updated FROM social_connections WHERE slot='youtube:kanal'").fetchone()
+        if not row or row[0] not in {"verbunden", "fehler"}:
+            return YouTubeView()
+        status, channel, name, updated = row
+        if status == "fehler":
+            return YouTubeView("hilfe", channel)
+        note = db.execute("SELECT value FROM social_meta WHERE key='youtube_live'").fetchone()
+        note = json.loads(note[0]) if note else {}
+        if note.get("channel") != channel:
+            note = {}
+        looked, fresh = float(note.get("looked") or 0), time.time() - LOOK_EXPIRES
+        state = "da" if max(looked, updated) > fresh else "gestoert"
+        if looked <= fresh:  # Also right after a restart of the chat bot: what it saw hours ago says nothing about now.
+            return YouTubeView(state, channel)
+        streams = tuple(Item(s["id"], (s["title"] or "Livestream")[:250], f"https://www.youtube.com/watch?v={s['id']}", name[:150], "live", thumbnail(s.get("picture", "")))
+                        for s in note.get("streams") or [] if re.fullmatch(r"[A-Za-z0-9_-]{11}", s["id"]))
+        return YouTubeView(state, channel, looked, streams, frozenset(note.get("planned") or []), float(note.get("planned_at") or 0))
+    except (sqlite3.Error, OSError, ValueError, TypeError, AttributeError, KeyError):
+        return YouTubeView("gestoert")
+    finally:
+        if db:
+            db.close()
+
+
 class Fetcher:
     def __init__(self, session: aiohttp.ClientSession, auth_path: Path | None = None):
         self.session = session
@@ -239,9 +288,15 @@ class Fetcher:
 
     async def youtube_live(self, account: str) -> list[Item]:
         validate_source("youtube", account)
+        view = await asyncio.to_thread(youtube_view)
+        if view.of(account):
+            return list(view.streams)
         key = os.getenv("YOUTUBE_API_KEY")
         if not key:
-            raise AccessMissing("YouTube-Livestream-Erkennung benötigt einen YOUTUBE_API_KEY.")
+            raise AccessMissing({"fehlt": "YouTube ist noch nicht verbunden. Das geht auf der Website bei Social Media unter „Verbinden“.",
+                                 "hilfe": "YouTube muss auf der Website unter „Verbinden“ geprüft werden.",
+                                 "gestoert": "Der Chat-Bot hat länger nicht bei YouTube nachgesehen. Läuft das Profil Zentrale?"}.get(view.state)
+                                or ("Auf der Website ist ein anderer YouTube-Kanal verbunden." if view.channel != account else "Der Chat-Bot sieht gleich zum ersten Mal nach."))
         async with self.session.get("https://www.googleapis.com/youtube/v3/search", params={
             "part": "snippet", "channelId": account, "type": "video", "eventType": "live", "maxResults": 50, "key": key
         }) as response:
@@ -262,8 +317,15 @@ class Fetcher:
         """An own Twitch app from the environment. Only needed where the chat bot of the website is not used."""
         return os.getenv("TWITCH_CLIENT_ID"), os.getenv("TWITCH_CLIENT_SECRET")
 
-    def access(self) -> dict[str, str]:
-        """What the website may say about each platform: "da", "fehlt" or, if a sign-in exists but does not work, "gestoert"."""
+    def live_costs(self, account) -> bool:
+        """Asking for a live stream with the own key takes 100 of 10,000 units a day. Everything else may be asked in every round."""
+        return bool(os.getenv("YOUTUBE_API_KEY")) and not youtube_view().of(account)
+
+    def access(self, sources=()) -> dict:
+        """What the website may say about each platform: "da", "fehlt" or, if a sign-in exists but does not work, "gestoert" or "hilfe".
+
+        youtube_andere: sources whose live streams stay unknown because another channel is connected.
+        """
         if all(self.own_app()):
             twitch = "gestoert" if self.refused == self.own_app() else "da"
         else:
@@ -272,10 +334,12 @@ class Fetcher:
                 twitch = "fehlt" if not login else "da" if login[1] != self.refused and login[2] > time.time() else "gestoert"
             except AccessMissing:
                 twitch = "gestoert"
+        view = YouTubeView("da") if os.getenv("YOUTUBE_API_KEY") else youtube_view()
+        others = sorted({s["account"] for s in sources if s["platform"] == "youtube" and s.get("livestreams") and s["account"] != view.channel}) if view.channel else []
         renews = os.getenv("TIKTOK_CLIENT_KEY") and os.getenv("TIKTOK_CLIENT_SECRET") and (self.tiktok_auth.get("refresh_token") or os.getenv("TIKTOK_REFRESH_TOKEN"))
         ends = self.tiktok_auth.get("expires_at", 0)
         tiktok = renews or (self.tiktok_auth.get("access_token") or os.getenv("TIKTOK_ACCESS_TOKEN")) and (not ends or time.time() < ends - 60)
-        return {"twitch": twitch, "tiktok": "da" if tiktok else "fehlt", "youtube_live": "da" if os.getenv("YOUTUBE_API_KEY") else "fehlt"}
+        return {"twitch": twitch, "tiktok": "da" if tiktok else "fehlt", "youtube_live": view.state, "youtube_andere": others}
 
     async def access_token(self):
         client_id, secret = self.own_app()
@@ -336,6 +400,7 @@ class Notifications:
     def __init__(self, store: Store, fetcher: Fetcher):
         self.store, self.fetcher = store, fetcher
         self.lock = asyncio.Lock()
+        self.sighted = {}
         with self.store.db:
             self.store.db.execute("""CREATE TABLE IF NOT EXISTS notification_pending (
                 guild INTEGER NOT NULL, source TEXT NOT NULL, item TEXT NOT NULL,
@@ -351,6 +416,30 @@ class Notifications:
         row = self.store.db.execute("SELECT MIN(due) FROM notification_pending WHERE guild=? AND source=?",
                                     (guild, self.source_key(source, live))).fetchone()
         return row[0] if row else None
+
+    async def without_streams(self, guild: int, account: str, items: list[Item]) -> list[Item]:
+        """YouTube's public feed lists live streams among the videos. Without this a stream would arrive twice."""
+        video, stream = f"content:youtube:{account}:", f"content:youtube-live:{account}:"
+        view, result = await asyncio.to_thread(youtube_view), []
+        rows = self.store.db.execute("SELECT item FROM notification_pending WHERE guild=? AND source=?", (guild, f"youtube-live:{account}"))
+        streams = {row[0] for row in rows}  # Waiting for its time, also while nobody knows whether it still runs.
+        if view.of(account):
+            streams |= {item.id for item in view.streams} | view.planned
+        for item in items:
+            if self.store.seen(guild, video + item.id):
+                continue
+            if self.store.seen(guild, stream + item.id):  # Already announced as a stream.
+                self.store.mark(guild, video + item.id)
+                continue
+            if item.id in streams:  # The other check announces it. If that is impossible, the recording comes later as a video.
+                continue
+            # The feed can be faster than the chat bot: wait until it has looked once more, but never for long.
+            first = self.sighted.setdefault((guild, item.id), time.time())
+            if view.of(account) and min(view.looked, view.planned_at) <= first and time.time() - first < LOOK_EXPIRES:
+                continue
+            self.sighted.pop((guild, item.id), None)
+            result.append(item)
+        return result
 
     async def poll(self, guild: int, source: dict, send, live: bool = False, delay_seconds: int = 0):
         platform, account = source["platform"], source["account"]
@@ -382,9 +471,16 @@ class Notifications:
                     self.store.mark(guild, f"content:{key}:{item.id}")
                 self.store.set_state(guild, f"seeded:{key}", "yes")
                 return
+            if platform == "youtube" and not live and source.get("livestreams"):
+                items = await self.without_streams(guild, account, items)
             for item in reversed(items):
                 delivery = f"content:{key}:{item.id}"
                 if not self.store.seen(guild, delivery):
+                    if live and now - float(self.store.state(guild, f"video-sent:{item.id}") or 0) < SAME_STREAM:
+                        self.store.mark(guild, delivery)  # Sent as a video while the chat bot was away.
+                        with self.store.db:
+                            self.store.db.execute("DELETE FROM notification_pending WHERE guild=? AND source=? AND item=?", (guild, key, item.id))
+                        continue
                     if is_stream:
                         with self.store.db:
                             self.store.db.execute("INSERT OR IGNORE INTO notification_pending VALUES (?,?,?,?,?)", (guild, key, item.id, now, now + delay))
@@ -398,5 +494,7 @@ class Notifications:
                     # refreshed after the waiting period, never taken from cache.
                     await send(platform, account, item)
                     self.store.mark(guild, delivery)
+                    if platform == "youtube" and not live:
+                        self.store.set_state(guild, f"video-sent:{item.id}", str(now))
                     with self.store.db:
                         self.store.db.execute("DELETE FROM notification_pending WHERE guild=? AND source=? AND item=?", (guild, key, item.id))

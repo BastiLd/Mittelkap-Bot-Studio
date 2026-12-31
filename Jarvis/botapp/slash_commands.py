@@ -158,7 +158,7 @@ def make_tree(client, tree=None, guild_id=None) -> app_commands.CommandTree:
 
     if "notifications" in features:
         @app_commands.describe(plattform="Plattform des Creators", konto="Profil-Link, Nutzername oder YouTube-UC-Kanal-ID; leer zeigt deine Quellen.",
-                               aktion="Hinzufügen richtet automatische Meldungen ein; entfernen beendet sie.", livestreams="Bei YouTube auch Livestreams melden (benötigt YouTube-API-Schlüssel).")
+                               aktion="Hinzufügen richtet automatische Meldungen ein; entfernen beendet sie.", livestreams="Bei YouTube auch Livestreams melden. Der Kanal muss dafür auf der Website verbunden sein.")
         async def source(interaction: discord.Interaction, plattform: Literal["youtube", "twitch", "tiktok"], konto: str | None = None,
                          aktion: Literal["hinzufügen", "entfernen"] = "hinzufügen", livestreams: bool = False):
             reason = access_reason(client, interaction, "quelle")

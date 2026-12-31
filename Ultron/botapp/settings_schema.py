@@ -52,7 +52,7 @@ SCHEMA = {
     "history_scan_limit": {"label": "Nachrichten beim Start einlesen", "type": "scan", "default": 50, "help": "Pro Kategorie: 50, 100, eigene Zahl, alle oder keine. Gespeicherte Verweise bleiben erhalten."},
     "stream_delay_seconds": {"label": "Verzögerung für Livestream-Meldungen", "type": "integer", "min": 0, "default": 0, "help": "Sekunden ab Erkennung warten, damit Titel und Thumbnail fertiggestellt werden können."},
     "poll_seconds": {"label": "Prüfintervall für neue Inhalte", "type": "integer", "min": 30, "help": "Sekunden zwischen Abrufen; Plattform-Zugangsdaten können erforderlich sein."},
-    "live_poll_seconds": {"label": "YouTube-Live-Prüfintervall", "type": "integer", "min": 300, "help": "Sekunden zwischen Live-Abfragen. Ein YouTube-API-Schlüssel wird benötigt."},
+    "live_poll_seconds": {"label": "YouTube-Live-Prüfintervall", "type": "integer", "min": 300, "help": "Sekunden zwischen Live-Abfragen mit eigenem YouTube-API-Schlüssel. Für den verbundenen Kanal ist dieser Wert nicht nötig."},
     "color": {"label": "Akzentfarbe", "type": "color", "help": "Farbe der Embeds, zum Beispiel #38bdf8."},
     "creator_name": {"label": "Name des Creators", "type": "text", "help": "Anzeigename für Profile und neue Inhalte."},
 }

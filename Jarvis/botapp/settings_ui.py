@@ -163,7 +163,7 @@ class CategorySelect(discord.ui.Select):
             text = "Wähle eine Plattform und trage die vollständige **https://**-Adresse ein.\nDas ist der Link, den der zugehörige Befehl anzeigt. Automatische Meldungen richtest du separat unter **Automatische Inhalte** ein."
         elif category == "sources":
             next_view = SourceView(view.client, view.user_id, interaction.guild_id)
-            text = "**Creator-Konto hinzufügen oder ändern.**\nYouTube akzeptiert den Profil-Link oder die UC-Kanal-ID; Twitch/TikTok den Profil-Link oder Nutzernamen.\nEin eigenes Ausgabeziel überschreibt den allgemeinen Zielkanal. Die Verzögerung betrifft Livestreams ab ihrer Erkennung.\n\nTwitch/TikTok sowie YouTube-Live benötigen zusätzliche Plattform-Zugangsdaten."
+            text = "**Creator-Konto hinzufügen oder ändern.**\nYouTube akzeptiert den Profil-Link oder die UC-Kanal-ID; Twitch/TikTok den Profil-Link oder Nutzernamen.\nEin eigenes Ausgabeziel überschreibt den allgemeinen Zielkanal. Die Verzögerung betrifft Livestreams ab ihrer Erkennung.\n\nFür Twitch und YouTube-Livestreams muss der Kanal auf der Website unter „Verbinden“ verbunden sein. TikTok braucht einen eigenen Zugang auf dem Server."
         elif category == "commands":
             next_view = CommandView(view.client, view.user_id)
             text = "Wähle den Befehl. Du kannst seinen Namen, die Erklärung, erlaubte Kanäle und die Sichtbarkeit anpassen.\n**Privat:** nur die aufrufende Person sieht die Antwort. **Öffentlich:** die Antwort ist im Kanal sichtbar.\nVerwaltungsformulare und persönliche Geburtstagseingaben bleiben zum Schutz der Eingaben privat.\nNamens-/Beschreibungsänderungen werden mit Discord synchronisiert; die Liste kann kurz verzögert aktualisieren."
@@ -286,7 +286,7 @@ class SourcePlatform(discord.ui.Select):
             ("account", "Profil-Link oder Konto / YouTube-Kanal-ID", None, "https://www.youtube.com/@name", True),
             ("channel", "Ausgabeziel: ID/Link (leer = allgemeines Ziel)", None, "Textkanal oder Forum-Beitrag", False),
             ("delay", "Stream-Verzögerung in Sek. (leer = Standard)", None, "Zum Beispiel 300 für fünf Minuten", False),
-            ("live", "YouTube-Livestreams zusätzlich? ja / nein", "nein", "Benötigt einen YouTube-API-Schlüssel", False),
+            ("live", "YouTube-Livestreams zusätzlich? ja / nein", "nein", "Der Kanal muss auf der Website verbunden sein", False),
         ], submit))
 
 

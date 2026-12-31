@@ -276,7 +276,7 @@ class Service:
             if not args:
                 text = "\n".join(f"{s['platform']}: {s['account']}" + (" · Livestreams aktiviert" if s.get("livestreams") else "") for s in c["sources"]) or "Noch keine Quellen."
                 syntax = "\nHinzufügen: `/quelle plattform:… konto:…` · Entfernen mit `aktion:entfernen`.\n" if c.get("command_mode") == "slash" else "\nHinzufügen: `Quelle youtube UC…` / `Quelle twitch kanalname` / `Quelle tiktok nutzername`\nEntfernen: `Quelle entfernen youtube UC…`\n"
-                return Reply("Inhaltsquellen", text + syntax + "Für Twitch muss der Kanal auf der Website unter „Verbinden“ verbunden sein. TikTok und YouTube-Livestreams brauchen einen eigenen Zugang auf dem Server.")
+                return Reply("Inhaltsquellen", text + syntax + "Für Twitch und YouTube-Livestreams muss der Kanal auf der Website unter „Verbinden“ verbunden sein. TikTok braucht einen eigenen Zugang auf dem Server.")
             remove = args[0].casefold() == "entfernen"
             values = args[1:] if remove else args
             if len(values) not in {2, 3} or (len(values) == 3 and (remove or values[0].casefold() != "youtube" or values[2].casefold() != "live")):

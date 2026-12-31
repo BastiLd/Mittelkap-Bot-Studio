@@ -809,13 +809,14 @@ class DiscordBot(discord.Client):
                 if not normal_due and not pending_due:
                     continue
                 live_key = guild.id, source["account"]
-                if live and clock < self.next_live_poll.get(live_key, 0) and not pending_due:
+                costs = live and await asyncio.to_thread(self.notifications.fetcher.live_costs, source["account"])
+                if costs and clock < self.next_live_poll.get(live_key, 0) and not pending_due:
                     continue
                 channel_id = source.get("channel_id") or c["channels"].get(channel_key) or (c["channels"].get("streams") if channel_key in {"twitch", "youtube_streams"} else 0)
                 channel = await self.resolve_channel(guild, int(channel_id or 0))
                 if not isinstance(channel, (discord.TextChannel, discord.Thread)):
                     continue
-                if live:
+                if costs:
                     self.next_live_poll[live_key] = clock + c.get("live_poll_seconds", 1800)
                 async def send(platform, account, item):
                     title = ("YouTube-Livestream gestartet" if platform == "youtube" else "Twitch-Livestream gestartet") if item.kind == "live" else ("Neues TikTok-Video" if platform == "tiktok" else "Neues YouTube-Video")

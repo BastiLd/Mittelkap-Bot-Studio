@@ -72,14 +72,18 @@ const KANAL_GRUPPEN={
 };
 /* Jarvis sagt selbst, wo er nachsehen darf. Ist er aus oder sagt er nichts dazu, steht hier auch nichts.
    window.zugangNeu zieht nur diese Hinweise nach, sobald sich etwas ändert, zum Beispiel gleich nach dem Verbinden. */
-function zugangFehlt(plattform,live=false){
- const jarvis=data.bots.find(b=>b.bot==='jarvis'),stand=jarvis?.online?jarvis.feeds?.[live?'youtube_live':plattform]:'';if(!stand||stand==='da')return null;
- if(plattform==='twitch'){
-  // Bei einer Störung führt der Link nach ganz oben. Dort steht, ob der Chat-Bot aus ist.
-  const ziel=pageAllowed('social-verbinden')?stand==='fehlt'?['social-verbinden',can('social.verbinden.twitch')?'Jetzt verbinden':'Ansehen','twitch']:['social-verbinden','Nachsehen','']:null;
-  return [stand==='fehlt'?`Twitch ist noch nicht verbunden. Erst danach meldet Jarvis deine Streams.${ziel?'':' Das kann Basti machen.'}`:`Jarvis kommt gerade nicht an deine Twitch-Anmeldung. Meistens ist dann der Chat-Bot aus.${ziel?'':' Sag Basti Bescheid.'}`,ziel];
- }
- return [plattform==='tiktok'?'TikTok-Videos kann Jarvis noch nicht melden. Dafür fehlt ein Zugang von TikTok.':'YouTube-Livestreams kann Jarvis noch nicht melden. Dafür fehlt ein Zugang von Google. Normale Videos meldet er.',null];
+function zugangFehlt(plattform,live=false,konten=[]){
+ const jarvis=data.bots.find(b=>b.bot==='jarvis'),meldung=jarvis?.online?jarvis.feeds||{}:{};let stand=meldung[live?'youtube_live':plattform];
+ if(stand==='da'&&live&&konten.length&&konten.every(k=>meldung.youtube_andere?.includes(k)))stand='anderer';
+ if(!stand||stand==='da')return null;
+ if(plattform==='tiktok')return ['TikTok-Videos kann Jarvis noch nicht melden. Dafür fehlt ein Zugang von TikTok.',null];
+ const name=plattformName(plattform),streams=live?'Livestreams':'Streams',hin=pageAllowed('social-verbinden');
+ // Bei einer Störung führt der Link nach ganz oben. Dort steht, ob der Chat-Bot aus ist.
+ const zurKarte=wort=>hin?['social-verbinden',wort,plattform]:null;
+ if(stand==='fehlt')return [`${name} ist noch nicht verbunden. Erst danach meldet Jarvis deine ${streams}.${hin?'':' Verbinden kann ihn Basti.'}`,zurKarte(can('social.verbinden.'+plattform)?'Jetzt verbinden':'Ansehen')];
+ if(stand==='hilfe')return [`${name} braucht kurz Hilfe. Bis dahin meldet Jarvis deine ${streams} nicht.${hin?'':' Sag Basti Bescheid.'}`,zurKarte('Ansehen')];
+ if(stand==='anderer')return ['Livestreams meldet Jarvis nur von dem YouTube-Kanal, der bei „Verbinden“ steht. Das ist gerade ein anderer.',zurKarte('Ansehen')];
+ return [`${live?'Jarvis sieht gerade nicht, ob du auf YouTube live bist.':'Jarvis kommt gerade nicht an deine Twitch-Anmeldung.'} Meistens ist dann der Chat-Bot aus.${hin?'':' Sag Basti Bescheid.'}`,hin?['social-verbinden','Nachsehen','']:null];
 }
 function channels(){
  // Die Kanäle gibt es je Bot einzeln. Wer nur bei einem darf, sieht vom anderen nichts.
@@ -95,7 +99,7 @@ function channels(){
  const text=k=>k==='logs'&&ersatz?'Der Ersatz-Kanal: Er wird benutzt, wenn darüber keiner gewählt ist.':k==='links'?`Wenn jemand zum Beispiel /${gespeichert().command_settings?.youtube?.name||'youtube'} tippt.`:KANAL[k]?.[1]||'';
  /* Sagt ehrlich, ob an dieser Stelle gerade etwas ankommt. */
  function lage(k,wert){
-  const da=kanalLage(k,wert),p=KANAL[k]?.[4],fehlt=p&&(da[0]==='gut'||/^Kommt gerade/.test(da[1])||da[0]==='offen'&&p!=='twitch')&&zugangFehlt(p,k==='youtube_streams');
+  const da=kanalLage(k,wert),p=KANAL[k]?.[4],fehlt=p&&(da[0]==='gut'||/^Kommt gerade/.test(da[1])||da[0]==='offen'&&p!=='twitch')&&zugangFehlt(p,k==='youtube_streams',(gespeichert().sources||[]).filter(s=>s.platform===p&&s.enabled!==false&&s.livestreams).map(s=>s.account));
   return fehlt?['offen',...fehlt]:da;
  }
  function kanalLage(k,wert){
@@ -187,7 +191,7 @@ function sources(){
  const volle=keys.filter(k=>links[k]),leere=keys.filter(k=>!links[k]);
  $('#content').innerHTML=`<section class="panel" id="quellen"><h2>Diese Kanäle behält Jarvis im Blick</h2><p>Gibt es ein neues Video oder einen Stream, schreibt Jarvis es in deinen Discord.</p>
  <form id="sources-form" novalidate><div id="source-list" class="ds-quellen"><button type="button" id="add-source" class="quiet ds-dazu">${svgIcon('<path d="M12 5v14M5 12h14"/>')}Kanal hinzufügen</button></div>${speichern()}</form>
- ${aufklapp('Es kommt keine Meldung an?',`<ol class="hilfe-schritte"><li>Ist der Schalter beim Kanal an?</li><li>Ist ein Discord-Kanal gewählt, in den Jarvis schreiben soll?</li><li>Läuft Jarvis? Wenn er aus ist, sieht er nichts Neues.</li><li><span>Für Twitch muss dein Kanal verbunden sein.${pageAllowed('social-verbinden')?' Das geht unter <a href="#social-verbinden" data-karte="twitch">Verbinden</a>.':' Das kann Basti machen.'}</span></li><li>YouTube-Videos gehen immer. Für TikTok und YouTube-Livestreams braucht Jarvis einen eigenen Zugang. Den kann nur Basti eintragen.</li></ol>`)}</section>
+ ${aufklapp('Es kommt keine Meldung an?',`<ol class="hilfe-schritte"><li>Ist der Schalter beim Kanal an? Für YouTube-Streams muss auch „Auch Livestreams melden“ an sein.</li><li>Ist ein Discord-Kanal gewählt, in den Jarvis schreiben soll?</li><li>Läuft Jarvis? Wenn er aus ist, sieht er nichts Neues.</li><li><span>Für Twitch und für YouTube-Livestreams muss dein Kanal verbunden sein.${pageAllowed('social-verbinden')?' Das geht unter <a href="#social-verbinden" data-karte="kanal">Verbinden</a>.':' Das kann Basti machen.'}</span></li><li>YouTube-Videos gehen immer. Für TikTok braucht Jarvis einen eigenen Zugang. Den kann nur Basti eintragen.</li></ol>`)}</section>
  <div class="ds-zwei"><section class="panel"><h2>Deine Links</h2><p>Tippt jemand <strong>/${esc(befehl('youtube'))}</strong>, schickt Jarvis den passenden Link.</p>
  <form id="links-form" novalidate>${volle.length?`<div class="ds-profile">${volle.map(linkZeile).join('')}</div>`:''}${leere.length?aufklapp(volle.length?'Weiteren Link eintragen':'Link eintragen',`<div class="ds-profile">${leere.map(linkZeile).join('')}</div>`,{offen:!volle.length,rechts:String(leere.length)}):''}${speichern()}</form></section>
  <section class="panel"><h2>Bei Livestreams kurz warten</h2><p>So hast du Zeit für Titel und Vorschaubild, bevor alle Bescheid bekommen.</p>
@@ -212,7 +216,7 @@ function sources(){
    sel.innerHTML=kanalOptionen(alt,n?`${kanalText(n)} (Standard)`:kanaeleBekannt?'Bitte einen Kanal wählen':'Der normale Kanal',false);
    // Ohne das Recht „Kanäle“ wissen wir nicht, ob es einen normalen Kanal gibt, und behaupten dann nichts.
    // Wo der Zugang fehlt, hilft ein Kanal nichts. Dann steht nur das da und nicht zwei Warnungen auf einmal.
-   const live=pf==='youtube'&&$('[name=live]',el).checked,zu=zugangFehlt(pf,live);
+   const live=pf==='youtube'&&$('[name=live]',el).checked,zu=zugangFehlt(pf,live,konto?[konto]:[]);
    const ohne=kanaeleBekannt&&!sel.value,fehlt=ohne&&!n&&!(zu&&pf==='tiktok'),ohneLive=ohne&&n&&live&&!zu&&!normalZiel(pf,true),weg=kanalFehlt(sel.value||n);
    $('.ds-lage',el).textContent=fehlt?'Ohne Kanal kommt nichts an.':ohneLive?'Livestreams kommen so noch nicht an. Wähle hier einen Kanal.':weg?'Dieser Kanal steht nicht in der Liste. Hast du ihn gelöscht? Dann wähle einen neuen.':'';el.classList.toggle('ohne-ziel',fehlt||ohneLive);
    $('.ds-zugang',el).innerHTML=zu&&$('[name=enabled]',el).checked?`${esc(zu[0])}${zu[1]?` <a href="#${zu[1][0]}"${zu[1][2]?` data-karte="${zu[1][2]}"`:''}>${zu[1][1]}</a>`:''}`:'';

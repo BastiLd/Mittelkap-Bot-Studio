@@ -201,7 +201,7 @@ const ytWerte=weg=>({id:weg+'-werte',titel:'Die zwei Werte bei uns eintragen',te
   hilfe:[['Ich weiß nicht, was wohin gehört.','Die Client-ID endet mit „.apps.googleusercontent.com“. Der Clientschlüssel fängt meistens mit „GOCSPX-“ an.'],
    ['Unsere Seite zeigt einen Fehler.','Meistens fehlt ein Zeichen. Klick bei Google auf das kleine Kopier-Zeichen und füg den Wert neu ein.'],
    ['Man hat den Clientschlüssel im Stream gesehen.','Mach bei Google einen neuen Client, so wie im Schritt davor. Lösch dort den alten. Trag dann die neuen Werte ein.']]});
-const ytCode=weg=>({id:weg+'-verbinden',titel:'Deinen Kanal verbinden',text:['Google fragt gleich, ob die App dein YouTube-Konto verwalten darf. Das ist die richtige Frage.','Du verbindest nur deinen Kanal. Danach dürfen Jarvis und Ultron in deinen Chat.'],
+const ytCode=weg=>({id:weg+'-verbinden',titel:'Deinen Kanal verbinden',text:['Google fragt gleich, ob die App dein YouTube-Konto verwalten darf. Das ist die richtige Frage.','Du verbindest nur deinen Kanal. Danach dürfen Jarvis und Ultron in deinen Chat. Jarvis darf damit auch nachsehen, ob du live bist, und es in deinem Discord melden.'],
   knopf:['Zur Seite „Verbinden“','#social-verbinden'],
   tun:['Klick auf [[Mit YouTube verbinden]].','Du bekommst einen Code. Klick auf [[Code kopieren]] und dann auf [[YouTube öffnen]].','Füg den Code dort ein. Tippst du ihn ab, dann achte auf große und kleine Buchstaben.',
    weg==='ya'?'Wähl das Google-Konto mit deinem Kanal.':'Wähl dein Google-Konto. Fragt Google nach einem Kanal, nimm den, auf dem du streamst.',

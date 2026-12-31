@@ -163,7 +163,10 @@ class DashboardBridge:
     def feeds(self):
         """Which platforms Jarvis can ask for news. Without it the website could only guess why nothing arrives."""
         fetcher = getattr(getattr(self.client, "notifications", None), "fetcher", None)
-        return {"feeds": fetcher.access()} if self.bot == "jarvis" and fetcher else {}
+        if self.bot != "jarvis" or not fetcher:
+            return {}
+        sources = [source for guild in self.client.guilds for source in self.client.service.settings(guild.id).get("sources", []) if source.get("enabled", True)]
+        return {"feeds": fetcher.access(sources)}
 
     async def check_channel(self, guild, value):
         if not value:

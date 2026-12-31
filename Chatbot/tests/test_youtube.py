@@ -171,7 +171,7 @@ class BudgetTest(unittest.TestCase):
         self.assertFalse(self.budget.flooded(automatic, 20))
         self.budget.watched(3600)
         self.budget.spend(written + 900, writing=True)
-        self.assertLess(self.budget.pace(), 40, "Nach einer Flut in der ersten Stunde wird weiter gelesen.")
+        self.assertLess(self.budget.pace(), 43, "Nach einer Flut in der ersten Stunde wird weiter gelesen.")
 
     def test_long_day_slows_down_softly(self):
         gaps = self.live(12, writing=250, idle=440)
@@ -473,7 +473,7 @@ class Reading(Case):
         bot = await self.signed_in()
         self.assertEqual((self.row()["status"], bot.stream.live, bot.stream.channel), ("verbunden", False, "Beispielkanal"))
         await self.clock.run(3600)
-        self.assertLessEqual(self.fake.used, 45, "Warten kostet fast nichts.")
+        self.assertLessEqual(self.fake.used, 50, "Warten kostet fast nichts.")  # 40 for running streams, 7 for planned ones
         self.fake.go_live("Wir bauen", viewers=34)
         self.clock.at(self.clock() + 1, lambda: self.fake.write("@Max", "Bin da"))
         await self.clock.run(100)
@@ -987,7 +987,7 @@ class WholeDay(Case):
         for number in range(12 * 180):   # a message every 20 seconds
             self.clock.at(begin + 30 + number * 20, lambda n=number: self.fake.write(f"@Zuschauer{n % 40}", f"Nachricht {n}"))
         await self.clock.run(begin - self.clock())
-        self.assertLess(self.fake.used, 500)
+        self.assertLess(self.fake.used, 520)  # 440 for running streams, 66 for planned ones
         waiting = self.fake.used
         for quarter in range(24):
             for number in range(4):      # 96 messages, 4 pauses, 12 removed messages in six hours
@@ -1002,7 +1002,7 @@ class WholeDay(Case):
         print(f"\n  Warten: {waiting} Punkte. Nach 6 Stunden: {self.fake.used} Punkte, {len(opens)} Mal gelesen, "
               f"Abstand {min(gaps):.0f} bis {max(gaps):.0f} s, im Schnitt {sum(gaps) / len(gaps):.0f} s.")
         self.assertGreaterEqual(min(gaps), 14)
-        self.assertLess(max(gaps), 30)
+        self.assertLess(max(gaps), 33)  # Asking which streams are public costs about two seconds here.
         self.assertEqual(self.row()["message"], "", "Ein normaler Tag läuft ohne jeden Hinweis.")
         read = [m for m in self.messages if not m.own_bot]
         self.assertGreater(len(read), 1070)

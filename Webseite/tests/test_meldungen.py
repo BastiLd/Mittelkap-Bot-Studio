@@ -31,7 +31,9 @@ from botapp.notifications import AccessMissing, Fetcher  # noqa: E402
 from botapp.service import Service  # noqa: E402
 from botapp.store import Store  # noqa: E402
 from fake_twitch import CLIENT_ID, JARVIS, KANAL, FakeTwitch  # noqa: E402
-from social import twitch  # noqa: E402
+from fake_youtube import CLIENT_SECRET, FakeClock, FakeYouTube  # noqa: E402
+from fake_youtube import CLIENT_ID as GOOGLE_ID  # noqa: E402
+from social import twitch, youtube  # noqa: E402
 from social.store import SocialStore  # noqa: E402
 from social.vault import Vault  # noqa: E402
 
@@ -77,7 +79,7 @@ class Case(unittest.IsolatedAsyncioTestCase):
 
 class Access(Case):
     async def test_nothing_connected_is_said_plainly_and_costs_no_request(self):
-        self.assertEqual(self.fetcher.access(), {"twitch": "fehlt", "tiktok": "fehlt", "youtube_live": "fehlt"})
+        self.assertEqual(self.fetcher.access(), {"twitch": "fehlt", "tiktok": "fehlt", "youtube_live": "fehlt", "youtube_andere": []})
         with self.assertRaisesRegex(AccessMissing, "noch nicht verbunden"):
             await self.fetcher.twitch("streamer")
         self.assertFalse(self.fake.calls)
@@ -164,8 +166,8 @@ class Access(Case):
             self.assertEqual(self.fetcher.access()["tiktok"], "da")
 
 
-class FromConnectingToDiscord(Case):
-    """The whole way: the streamer confirms the code, the chat bot stores the sign-in, Jarvis writes into Discord."""
+class WithJarvis(Case):
+    """The real Discord bot, only Discord itself is made up."""
 
     async def asyncSetUp(self):
         await super().asyncSetUp()
@@ -191,6 +193,10 @@ class FromConnectingToDiscord(Case):
         self.clock += 120
         await self.bot.maintain_guild(self.guild, datetime.now(timezone.utc), 0, self.clock)
         return self.room.send.await_count
+
+
+class FromConnectingToDiscord(WithJarvis):
+    """The whole way: the streamer confirms the code, the chat bot stores the sign-in, Jarvis writes into Discord."""
 
     async def test_connect_go_live_and_the_message_arrives_once(self):
         with self.assertLogs("botapp.discord_client", "INFO") as heard:
@@ -249,12 +255,273 @@ class FromConnectingToDiscord(Case):
             self.assertEqual(await self.check(), 1)
 
 
+class YouTubeStreams(WithJarvis):
+    """The chat bot looks at YouTube anyway and writes down what is public. Jarvis reads that and asks nobody."""
+    CHANNEL, OTHER, STREAM = "UC" + "a" * 22, "UC" + "b" * 22, "abcdefghij1"
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.time = FakeClock()
+        change = patch("botapp.notifications.time.time", self.time)
+        change.start()
+        self.addCleanup(change.stop)
+        self.social = SocialStore(self.folder / "social.sqlite", clock=self.time)
+        self.addCleanup(self.social.close)
+        self.google = await FakeYouTube(self.time).__aenter__()
+        self.addAsyncCleanup(self.google.__aexit__)
+        self.google.people["streamer"]["id"] = self.CHANNEL
+        self.vault.set_app("youtube", GOOGLE_ID, CLIENT_SECRET)
+        self.feed = []
+        self.fetcher.youtube = AsyncMock(side_effect=lambda _: list(self.feed))
+        self.source = {"platform": "youtube", "account": self.CHANNEL, "enabled": True, "livestreams": True}
+        self.settings()
+        self.chat = None
+
+    def settings(self, **changes):
+        self.store.save_settings(GUILD, {"sources": [{**self.source, **changes}], "channels": {"videos": ROOM, "youtube_streams": ROOM}, "poll_seconds": 30})
+
+    async def connect(self):
+        self.vault.set_token("youtube:kanal", self.google.tokens_for("streamer"))
+        self.chat = youtube.YouTubeConnector(self.social, self.vault, on_message=lambda _: None, clock=self.time, sleep=self.time.sleep,
+                                             api=self.google.api, auth=self.google.auth)
+        await self.chat.start()
+        self.addAsyncCleanup(self.chat.stop)
+        await self.time.run(3)
+
+    async def minutes(self, count=1):
+        """Time passes for everybody. -> titles of the messages in Discord so far"""
+        for _ in range(count):
+            if self.chat:
+                await self.time.run(60)
+            else:
+                self.time.now += 60
+            self.clock += 60
+            await self.bot.maintain_guild(self.guild, datetime.now(timezone.utc), 0, self.clock)
+        return [call.kwargs["embed"].title for call in self.room.send.await_args_list]
+
+    def video(self, identity=STREAM, title="Bauen mit Freunden"):
+        return notifications.Item(identity, title, f"https://www.youtube.com/watch?v={identity}", "Beispielkanal")
+
+    async def test_connect_go_live_and_one_message_arrives(self):
+        with self.assertLogs("botapp.discord_client", "INFO") as heard:
+            self.assertEqual(await self.minutes(3), [])
+            self.assertEqual(self.fetcher.access()["youtube_live"], "fehlt")
+            await self.connect()
+            self.assertEqual(await self.minutes(3), [])
+            self.assertEqual(self.fetcher.access()["youtube_live"], "da")
+            self.google.go_live(video=self.STREAM)
+            asked = len(self.google.calls)
+            self.feed = [self.video()]  # The public feed lists the stream as well, here even before the chat bot saw it.
+            titles = await self.minutes(4)
+            self.assertEqual(len(titles), 1, titles)
+            self.assertIn("Livestream", titles[0])
+            embed = self.room.send.await_args.kwargs["embed"]
+            self.assertEqual(embed.url, "https://www.youtube.com/watch?v=" + self.STREAM)
+            self.assertIn("Bauen mit Freunden", embed.description)
+            self.google.end_live()
+            self.assertEqual(await self.minutes(8), titles)  # Neither the end nor the recording is news.
+            self.assertFalse([call for call in self.google.calls[asked:] if "search" in str(call)])
+        lines = [line for line in heard.output if "Inhaltsquelle" in line]
+        self.assertEqual(len(lines), 2, lines)
+        self.assertIn("YouTube ist noch nicht verbunden", lines[0])
+
+    async def test_unlisted_and_private_streams_never_reach_discord(self):
+        await self.connect()
+        for hidden in ("unlisted", "private", None):
+            self.google.go_live(video=self.STREAM, privacy=hidden)
+            self.assertEqual(await self.minutes(4), [], hidden)
+            self.assertEqual(self.social.meta("youtube_live")["streams"], [])
+        self.google.live["privacy"] = "public"  # Switched to public in the middle of the stream.
+        self.assertEqual(len(await self.minutes(4)), 1)
+
+    async def test_hidden_during_the_waiting_time(self):
+        self.settings(delay_seconds=600)
+        await self.connect()
+        self.google.go_live(video=self.STREAM)
+        self.assertEqual(await self.minutes(5), [])
+        self.assertTrue(self.bot.notifications.next_due(GUILD, self.source, live=True))
+        self.google.live["privacy"] = "unlisted"
+        self.assertEqual(await self.minutes(15), [])
+
+    async def test_without_a_live_chat_it_is_still_a_stream(self):
+        await self.connect()
+        self.google.go_live(video=self.STREAM, chat_on=False)
+        self.assertEqual(len(await self.minutes(4)), 1)
+
+    async def test_ordinary_videos_arrive_once_and_soon(self):
+        await self.connect()
+        self.feed = [self.video("altesvideo1", "Alt")]
+        self.assertEqual(await self.minutes(2), [])  # The first look only remembers.
+        self.feed.insert(0, self.video("neuesvideo1", "Neu"))
+        titles = await self.minutes(12)  # The chat bot first makes sure that it is no planned stream.
+        self.assertEqual(len(titles), 1)
+        self.assertIn("Video", titles[0])
+        self.assertEqual(await self.minutes(5), titles)
+
+    async def test_ordinary_videos_do_not_wait_for_a_chat_bot_that_is_off(self):
+        self.feed = [self.video("altesvideo1", "Alt")]
+        await self.minutes(2)
+        self.feed.insert(0, self.video("neuesvideo1", "Neu"))
+        self.assertEqual(len(await self.minutes(2)), 1)
+
+    async def test_a_silent_chat_bot_means_unknown_and_not_over(self):
+        self.settings(delay_seconds=1500)
+        await self.connect()
+        self.google.go_live(video=self.STREAM)
+        await self.minutes(4)
+        due = self.bot.notifications.next_due(GUILD, self.source, live=True)
+        await self.chat.stop()
+        self.chat = None
+        self.assertEqual(await self.minutes(15), [])
+        self.assertEqual(self.fetcher.access()["youtube_live"], "gestoert")
+        self.assertEqual(self.bot.notifications.next_due(GUILD, self.source, live=True), due)
+        await self.connect()
+        self.assertEqual(len(await self.minutes(12)), 1)
+
+    async def test_another_channel_is_not_mistaken_for_this_one(self):
+        self.settings(account=self.OTHER)
+        await self.connect()
+        self.google.go_live(video=self.STREAM)
+        self.assertEqual(await self.minutes(4), [])
+        self.assertEqual(self.fetcher.access([{**self.source, "account": self.OTHER}, self.source])["youtube_andere"], [self.OTHER])
+        with self.assertRaisesRegex(AccessMissing, "anderer YouTube-Kanal"):
+            await self.fetcher.youtube_live(self.OTHER)
+
+    async def test_disconnected_or_needing_help(self):
+        await self.connect()
+        await self.minutes(2)
+        self.social.set_connection("youtube:kanal", "fehler", message="Bitte neu verbinden.")
+        self.assertEqual(self.fetcher.access()["youtube_live"], "hilfe")
+        await self.chat.disconnect("youtube:kanal")
+        self.assertEqual(self.fetcher.access()["youtube_live"], "fehlt")
+        self.google.go_live(video=self.STREAM)
+        self.assertEqual(await self.minutes(3), [])
+
+    def second(self, identity="zweiterstr1", **changes):
+        return {"id": identity, "chat": "chat2", "title": "Zweiter", "viewers": 1, "started": self.time(), "chat_on": True, "ended": 0, "privacy": "public", **changes}
+
+    async def test_a_second_stream_is_watched_as_well(self):
+        self.settings(delay_seconds=1800)
+        await self.connect()
+        self.google.others = [self.second()]
+        self.google.go_live(video=self.STREAM)
+        await self.minutes(3)
+        self.assertEqual(len(self.social.meta("youtube_live")["streams"]), 2)
+        self.google.others[0]["privacy"] = "private"
+        self.assertEqual(len(await self.minutes(32)), 1)
+        self.assertIn(self.STREAM, self.room.send.await_args.kwargs["embed"].url)
+
+    async def test_a_new_stream_while_the_old_chat_is_still_read(self):
+        await self.connect()
+        self.google.go_live(video=self.STREAM)
+        self.assertEqual(len(await self.minutes(4)), 1)
+        self.google.others = [self.second()]
+        self.feed = [self.video("zweiterstr1", "Zweiter"), self.video()]
+        titles = await self.minutes(6)
+        self.assertEqual((len(titles), all("Livestream" in title for title in titles)), (2, True), titles)
+
+    async def test_without_a_place_for_streams_the_recording_arrives_as_a_video(self):
+        self.store.save_settings(GUILD, {"sources": [self.source], "channels": {"videos": ROOM}, "poll_seconds": 30})
+        await self.connect()
+        self.feed = [self.video("altesvideo1")]
+        await self.minutes(2)
+        self.google.go_live(video=self.STREAM)
+        self.feed.insert(0, self.video())
+        self.assertEqual(await self.minutes(15), [])
+        self.google.end_live()
+        self.assertEqual(len(await self.minutes(15)), 1)
+
+    async def test_a_rehearsal_is_not_a_stream(self):
+        await self.connect()
+        self.google.go_live(video=self.STREAM)
+        self.google.live["cycle"] = "testing"
+        self.assertEqual(await self.minutes(4), [])
+
+    async def test_a_planned_stream_is_no_new_video(self):
+        await self.connect()
+        self.feed = [self.video("altesvideo1")]
+        await self.minutes(2)
+        self.google.planned = [self.STREAM]
+        self.feed.insert(0, self.video())
+        self.assertEqual(await self.minutes(30), [])
+        self.google.planned = []
+        self.google.go_live(video=self.STREAM)
+        titles = await self.minutes(8)
+        self.assertEqual((len(titles), "Livestream" in titles[0]), (1, True), titles)
+
+    async def test_no_second_message_when_the_chat_bot_was_away(self):
+        for waiting in (0, 1500):
+            with self.subTest(waiting):
+                self.room.send.reset_mock()
+                self.settings(delay_seconds=waiting)
+                self.feed = [self.video("altesvideo1")]
+                identity = f"stream{waiting:05}"
+                if not waiting:
+                    await self.minutes(2)  # Never connected so far: the stream arrives as a video.
+                    self.google.go_live(video=identity)
+                else:
+                    self.google.go_live(video=identity, chat="chat9")
+                    await self.minutes(4)
+                    await self.chat.stop()
+                    self.chat = None
+                self.feed.insert(0, self.video(identity))
+                self.assertEqual(len(await self.minutes(15)), 0 if waiting else 1)
+                await self.connect()
+                self.assertEqual(len(await self.minutes(15)), 1)
+
+    async def test_hours_old_knowledge_is_not_fresh_after_a_restart(self):
+        self.settings(delay_seconds=1200)
+        await self.connect()
+        self.google.go_live(video=self.STREAM)
+        await self.minutes(3)
+        await self.chat.stop()
+        self.chat = None
+        self.time.now += 3 * 3600
+        self.social.set_connection("youtube:kanal", "verbunden", message="neu gestartet")
+        self.assertEqual(await self.minutes(5), [])
+        with self.assertRaises(AccessMissing):
+            await self.fetcher.youtube_live(self.CHANNEL)
+
+    async def test_videos_arrive_even_if_planned_streams_cannot_be_asked(self):
+        await self.connect()
+        self.feed = [self.video("altesvideo1")]
+        await self.minutes(2)
+        note = self.social.meta("youtube_live")
+        self.chat._tell_discord = AsyncMock(side_effect=lambda kanal, _: self.social.set_meta("youtube_live", {**note, "looked": self.time(), "planned_at": 0}))
+        self.feed.insert(0, self.video("neuesvideo1"))
+        self.assertEqual(len(await self.minutes(13)), 1)
+
+    async def test_own_key_is_only_asked_for_other_channels_and_rarely(self):
+        with patch.dict(os.environ, {"YOUTUBE_API_KEY": "schluessel"}):
+            self.assertTrue(self.fetcher.live_costs(self.CHANNEL))
+            await self.connect()
+            await self.minutes(2)
+            self.assertFalse(self.fetcher.live_costs(self.CHANNEL))
+            self.assertTrue(self.fetcher.live_costs(self.OTHER))
+            self.assertEqual(self.fetcher.access([{**self.source, "account": self.OTHER}])["youtube_andere"], [])
+            self.settings(account=self.OTHER)
+            self.fetcher.youtube_live = AsyncMock(return_value=[])
+            await self.minutes(29)
+            self.assertEqual(self.fetcher.youtube_live.await_count, 1)
+
+    async def test_odd_data_is_not_an_answer(self):
+        await self.connect()
+        await self.minutes(2)
+        for odd in ([], "x", {"channel": self.CHANNEL, "looked": "bald"}, {"channel": self.CHANNEL, "looked": self.time(), "streams": [{"id": 5}]}, {"channel": self.CHANNEL, "looked": self.time(), "streams": 3}):
+            self.social.set_meta("youtube_live", odd)
+            with self.subTest(odd), self.assertRaises(AccessMissing):
+                await self.fetcher.youtube_live(self.CHANNEL)
+        (self.folder / "social.sqlite").rename(self.folder / "weg.sqlite") if os.name == "posix" else None
+        self.assertIn(self.fetcher.access()["youtube_live"], {"fehlt", "gestoert"})
+
+
 class WhatTheWebsiteLearns(Case):
     async def test_only_jarvis_reports_and_only_words(self):
         pair = self.sign_in()
-        client = SimpleNamespace(service=SimpleNamespace(config=SimpleNamespace(base={"persona": "jarvis"})), notifications=SimpleNamespace(fetcher=self.fetcher))
+        client = SimpleNamespace(service=SimpleNamespace(config=SimpleNamespace(base={"persona": "jarvis"}), settings=lambda _: {"sources": [SOURCE]}),
+                                 notifications=SimpleNamespace(fetcher=self.fetcher), guilds=[SimpleNamespace(id=GUILD)])
         report = DashboardBridge(client).feeds()
-        self.assertEqual(report, {"feeds": {"twitch": "da", "tiktok": "fehlt", "youtube_live": "fehlt"}})
+        self.assertEqual(report, {"feeds": {"twitch": "da", "tiktok": "fehlt", "youtube_live": "fehlt", "youtube_andere": []}})
         self.assertNotIn(pair["access_token"], json.dumps(report))
         client.service.config.base["persona"] = "ultron"
         self.assertEqual(DashboardBridge(client).feeds(), {})
@@ -262,11 +529,12 @@ class WhatTheWebsiteLearns(Case):
         self.assertEqual(DashboardBridge(client).feeds(), {})
 
     async def test_shown_to_whoever_sees_the_sources(self):
-        raw = [{"bot": "jarvis", "updated": 1, "online": True, "name": "Jarvis", "guilds": [], "feeds": {"twitch": "fehlt"}}]
+        raw = [{"bot": "jarvis", "updated": 1, "online": True, "name": "Jarvis", "guilds": [], "feeds": {"twitch": "fehlt", "youtube_andere": ["UCx"]}}]
         for rights, sees in ((["edit.sources.liste"], True), (["edit.channels.jarvis"], True), (["view.settings"], True), (["social.view"], False)):
             with self.subTest(rights):
                 shown = filter_snapshots(raw, {"permissions": rights, "is_owner": False, "enabled": True})
                 self.assertEqual("feeds" in shown[0], sees)
+                self.assertEqual("UCx" in json.dumps(shown), sees and rights != ["edit.channels.jarvis"])
         self.assertIn("feeds", filter_snapshots(raw, {"is_owner": True})[0])
 
 

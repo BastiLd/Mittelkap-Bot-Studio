@@ -591,7 +591,7 @@ Das Fenster von Google bleibt offen. Du kopierst jetzt beides auf unsere Seite.
 
 Google fragt gleich, ob die App dein YouTube-Konto verwalten darf. Das ist die richtige Frage.
 
-Du verbindest nur deinen Kanal. Danach dürfen Jarvis und Ultron in deinen Chat.
+Du verbindest nur deinen Kanal. Danach dürfen Jarvis und Ultron in deinen Chat. Jarvis darf damit auch nachsehen, ob du live bist, und es in deinem Discord melden.
 
 Öffne in der Bot-Zentrale die Seite **Verbinden**. Du findest sie links bei **Social Media**.
 
@@ -750,7 +750,7 @@ Das Fenster von Google bleibt offen. Du kopierst jetzt beides auf unsere Seite.
 
 Google fragt gleich, ob die App dein YouTube-Konto verwalten darf. Das ist die richtige Frage.
 
-Du verbindest nur deinen Kanal. Danach dürfen Jarvis und Ultron in deinen Chat.
+Du verbindest nur deinen Kanal. Danach dürfen Jarvis und Ultron in deinen Chat. Jarvis darf damit auch nachsehen, ob du live bist, und es in deinem Discord melden.
 
 Öffne in der Bot-Zentrale die Seite **Verbinden**. Du findest sie links bei **Social Media**.
 

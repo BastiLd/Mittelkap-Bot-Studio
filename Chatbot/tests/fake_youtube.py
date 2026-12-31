@@ -110,6 +110,7 @@ class FakeYouTube:
         self.codes, self.access, self.refresh = {}, {}, {}
         self.revoked, self.dead = [], set()
         self.live, self.items, self.bans = None, [], {}
+        self.others, self.planned = [], []  # more streams at the same time; ids of planned ones
         self.used, self.day, self.calls, self.troubles = 0, "", [], {}
         self.count = itertools.count(1)
         self.streams, self.stream_seconds, self.stream_real = True, 10, 0
@@ -120,8 +121,8 @@ class FakeYouTube:
         self.away = False
 
     # --- what a test does -----------------------------------------------------------
-    def go_live(self, title="Bauen mit Freunden", *, video="video1", chat="chat1", viewers=12, chat_on=True):
-        self.live = {"id": video, "chat": chat, "title": title, "viewers": viewers, "started": self.clock(), "chat_on": chat_on, "ended": 0}
+    def go_live(self, title="Bauen mit Freunden", *, video="video1", chat="chat1", viewers=12, chat_on=True, privacy="public"):
+        self.live = {"id": video, "privacy": privacy, "chat": chat, "title": title, "viewers": viewers, "started": self.clock(), "chat_on": chat_on, "ended": 0}
         self.items = []
 
     def end_live(self):
@@ -288,11 +289,13 @@ class FakeYouTube:
     async def broadcasts(self, request, account):
         if "mine" in request.query:
             raise Refusal(400, "incompatibleParameters")
+        if request.query["broadcastStatus"] == "upcoming":
+            return web.json_response({"items": [{"id": video, "snippet": {}, "status": {"lifeCycleStatus": "ready", "privacyStatus": "public"}} for video in self.planned]})
         assert request.query["broadcastStatus"] == "active"
-        live = self.live if self.live and not self.live["ended"] and account == "streamer" else None
+        running = [live for live in (self.live, *self.others) if live and not live["ended"] and account == "streamer"]
         return web.json_response({"items": [{"id": live["id"], "snippet": {"title": live["title"], "actualStartTime": iso(live["started"]),
                                                                           **({"liveChatId": live["chat"]} if live["chat_on"] else {})},
-                                             "status": {"lifeCycleStatus": "live"}}] if live else []})
+                                             "status": {"lifeCycleStatus": live.get("cycle", "live"), "privacyStatus": live["privacy"]}} for live in running]})
 
     async def videos(self, request, account):
         live = self.live

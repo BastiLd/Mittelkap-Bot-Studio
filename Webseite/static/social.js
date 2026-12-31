@@ -789,7 +789,7 @@ function verbinden(){
  }
  async function trenne(slot,still,knopf){
   const c=verbindung(slot);
-  if(!still&&!await ask(`${c.account_name||PLATTFORM[c.platform]} trennen?`,c.role==='kanal'?`Jarvis und Ultron können dann hier nicht mehr mitlesen.${c.platform==='twitch'?' Jarvis meldet deine Streams dann auch nicht mehr im Discord.':''} Deine Befehle und Texte bleiben gespeichert.`:`${NAME[c.role]} schreibt danach wieder über deinen Kanal.`,'Trennen'))return;
+  if(!still&&!await ask(`${c.account_name||PLATTFORM[c.platform]} trennen?`,c.role==='kanal'?`Jarvis und Ultron können dann hier nicht mehr mitlesen. Jarvis meldet deine Streams von dort dann auch nicht mehr im Discord. Deine Befehle und Texte bleiben gespeichert.`:`${NAME[c.role]} schreibt danach wieder über deinen Kanal.`,'Trennen'))return;
   buttonBusy(knopf,true);
   try{const {id}=await post('/api/social/disconnect',{slot}),text=await ergebnis(id);await frisch();toast(still?'Abgebrochen.':text);}catch(err){toast(err.message,true);}finally{if(knopf.isConnected)buttonBusy(knopf,false);zeichnen();}
  }

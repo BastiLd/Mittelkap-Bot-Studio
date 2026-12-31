@@ -52,6 +52,7 @@ AUTO_HOUR = 0.15               # answers and automatic punishments per hour; a f
 SLOW_ON, SLOW_OFF = 35, 28     # when to tell the person that reading got slower
 
 SEARCH_EVERY, DETAILS_EVERY = 90, 120
+PLANNED_EVERY = 600            # seconds between two looks at planned streams, for the messages in Discord
 CATCH_UP = 90                  # messages from just before we found the stream still count
 TOO_OLD = 600                  # after a long interruption nobody waits for an answer any more
 LONGEST_PAUSE, SHORTEST_PAUSE = 24 * 3600, 10
@@ -237,7 +238,8 @@ class Budget:
         expected = KEEP_PLAN * limit / PLAN
         writing = min(2 * expected, (expected * 3600 + self.day.get("geschrieben", 0)) / (3600 + self.day["live"]))
         keep = limit * KEEP_LAST + writing * planned
-        side = ahead / DETAILS_EVERY + (until_reset - ahead) / SEARCH_EVERY
+        # While a stream runs there are two small questions each time: its details and which streams are public.
+        side = 2 * ahead / DETAILS_EVERY + (until_reset - ahead) / SEARCH_EVERY + until_reset / PLANNED_EVERY
         usable = min(limit, self.day["grenze"] or limit) - self.day["benutzt"] - keep - side
         return SLOWEST if usable <= 0 else min(SLOWEST, max(FASTEST, LOOK * ahead / usable))
 
@@ -371,6 +373,7 @@ class YouTubeConnector:
         self.seen, self.staff = {}, set()
         self.sent, self.sent_ids = deque(maxlen=60), deque(maxlen=200)
         self.own_bans = deque(maxlen=60)
+        self.planned, self.planned_at = [], 0.0  # video ids of planned streams and when we last asked
 
     # --- start and stop -----------------------------------------------------------
     async def start(self):
@@ -526,20 +529,18 @@ class YouTubeConnector:
                 return
             self.search_at, self.ask_at = now + SEARCH_EVERY, now + 10
             try:
-                data = await self._call(kanal, "GET", "/liveBroadcasts", CHEAP,
-                                        {"part": "id,snippet,status", "broadcastStatus": "active", "maxResults": "10"})
+                running = await self._broadcasts(kanal, "active")
             except YouTubeError as error:
                 self.search_at = self.ask_at = now + self._refused(kanal, error)
                 return
             if self._kanal() is not kanal:
                 return             # disconnected meanwhile
             kanal.trouble = ""
-            running = [b for b in data.get("items") or [] if isinstance(b, dict) and b.get("id")]
             chats = [b for b in running if (b.get("snippet") or {}).get("liveChatId")]
             self.no_chat = bool(running and not chats)
             if not chats:
                 self.stream = StreamInfo(channel=kanal.name)
-                return
+                return await self._tell_discord(kanal, running)
             # Several at once: the one that started last is most likely the one people watch.
             best = max(chats, key=lambda b: moment(b["snippet"].get("actualStartTime")))
             chat = Chat(best["snippet"]["liveChatId"], best["id"], max(self.began, now - CATCH_UP) + self.offset)
@@ -547,6 +548,12 @@ class YouTubeConnector:
                                      moment(best["snippet"].get("actualStartTime")) or now, kanal.name)
             self.chat = chat
             log.info("YouTube: Stream gefunden, der Chat wird gelesen.")
+            await self._tell_discord(kanal, running)
+
+    async def _broadcasts(self, kanal, status):
+        data = await self._call(kanal, "GET", "/liveBroadcasts", CHEAP,
+                                {"part": "id,snippet,status", "broadcastStatus": status, "maxResults": "10" if status == "active" else "50"})
+        return [b for b in data.get("items") or [] if isinstance(b, dict) and b.get("id")]
 
     async def _details(self, chat):
         """Title, topic and viewers. Also notices the end of the stream."""
@@ -573,6 +580,49 @@ class YouTubeConnector:
         snippet = video.get("snippet") or {}
         self.stream = StreamInfo(True, str(snippet.get("title") or self.stream.title), CATEGORIES.get(str(snippet.get("categoryId")), ""),
                                  number(live.get("concurrentViewers")), moment(live.get("actualStartTime")) or self.stream.started, kanal.name)
+        # Another stream may have started or this one may have been hidden: ask about all of them again.
+        try:
+            running = await self._broadcasts(kanal, "active")
+        except YouTubeError as error:
+            if error.has(*QUOTA_REASONS):
+                raise
+            return
+        if self._kanal() is kanal:
+            await self._tell_discord(kanal, running)
+
+    @staticmethod
+    def _is_public(video):
+        """Unlisted and private streams must never be announced. Without an answer about it: rather not."""
+        status = video.get("status") or {}
+        return status.get("privacyStatus") == "public" and status.get("lifeCycleStatus") == "live"
+
+    @staticmethod
+    def _facts(video):
+        snippet = video.get("snippet") or {}
+        pictures = snippet.get("thumbnails") or {}
+        picture = next((pictures[size].get("url") for size in ("maxres", "standard", "high", "medium") if pictures.get(size)), "")
+        return {"id": str(video["id"]), "title": str(snippet.get("title") or ""), "started": moment(snippet.get("actualStartTime")), "picture": str(picture or "")}
+
+    async def _tell_discord(self, kanal, running):
+        """The Discord bot Jarvis reads this (botapp/notifications.py) instead of asking YouTube a second time.
+
+        Only written after an answer from YouTube. An old "looked" therefore means "nobody knows", not "not live".
+        Planned streams are in the public list of videos long before they start. They are no new videos.
+        """
+        now = self.clock()
+        try:
+            if now - self.planned_at >= PLANNED_EVERY:
+                self.planned, self.planned_at = [str(b["id"]) for b in await self._broadcasts(kanal, "upcoming")], now
+        except YouTubeError as error:
+            if error.has(*QUOTA_REASONS):
+                raise
+        if self._kanal() is not kanal:
+            return
+        try:
+            self.store.set_meta("youtube_live", {"channel": kanal.id, "looked": now, "streams": [self._facts(b) for b in running if self._is_public(b)],
+                                                 "planned": self.planned, "planned_at": self.planned_at})
+        except (sqlite3.Error, ValueError, TypeError, AttributeError) as exc:
+            log.debug("YouTube: Notiz für Discord nicht geschrieben (%s).", type(exc).__name__)  # The chat is more important.
 
     def _refused(self, account, error):
         """A lasting problem with the account or the Google project -> seconds until the next try."""
